@@ -292,9 +292,22 @@ export function parseGatheringSeries(value: unknown): GatheringSeries {
   return value as GatheringSeries;
 }
 
+export function isMeetingLink(value?: string) {
+  if (!value) return false;
+  try {
+    return new URL(value).hostname.replace(/\.$/, "") === "meet.google.com";
+  } catch {
+    return false;
+  }
+}
+
 export function parseGatheringOccurrence(value: unknown): GatheringOccurrence {
   const issues: string[] = [];
-  validateOccurrence(value, "occurrence", issues);
+  if (validateOccurrence(value, "occurrence", issues)) {
+    if (isMeetingLink(value.replayUrl) || isMeetingLink(value.bannerUrl)) {
+      issues.push("Use the Google Meet link field for the room. Replay and banner links are public.");
+    }
+  }
   if (issues.length > 0) throw new GatheringValidationError(issues);
   return value as GatheringOccurrence;
 }

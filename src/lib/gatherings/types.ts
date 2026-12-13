@@ -109,6 +109,7 @@ export interface PublicGatheringOccurrence {
   replayUrl?: string;
   bannerUrl?: string;
   joinUrl?: string;
+  joinOpensAt?: string;
 }
 
 export interface PublicGatheringsResponse {

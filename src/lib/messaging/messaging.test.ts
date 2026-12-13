@@ -3,7 +3,9 @@ import {
   ADMIN_CONSENT_VERSION,
   MessagingRepository,
   SubscriberAlreadyActiveError,
+  SubscriberSuppressedError,
   createUnsubscribeToken,
+  normalizeContact,
   type MessagingStorage,
   verifyUnsubscribeToken,
 } from "./index";
@@ -29,6 +31,61 @@ const NOW = new Date("2030-08-09T12:00:00.000Z");
 const adminInput = { name: "Alex", contactType: "email" as const, contact: "ALEX@example.com", consentSource: "admin-manual" as const, consentVersion: ADMIN_CONSENT_VERSION };
 
 describe("messaging subscriber records", () => {
+  it("infers +1 only for ten digits without an explicit country prefix", () => {
+    expect(normalizeContact("phone", "(555) 123-4567")).toBe("+15551234567");
+    const international = normalizeContact("phone", "+45 32 12 34 56");
+    expect(international).toBe("+4532123456");
+    expect(normalizeContact("phone", international)).toBe(international);
+  });
+
+  it("skips invalid legacy rows, retains suppressions across duplicates and backs up every row", async () => {
+    const storage = new MemoryStorage();
+    const phone = { id: "dk", name: "One", contactType: "phone", contact: "+45 32 12 34 56" };
+    const legacy = [
+      { ...phone, suppressedAt: NOW.toISOString(), suppressionReason: "unsubscribe" },
+      { ...phone, id: "bad", contact: "not a number" },
+      null,
+      { ...phone, id: "duplicate", contact: "+4532123456" },
+      { id: "ok", name: "Two", contactType: "email", contact: "two@example.com" },
+    ];
+    storage.values.set("subscribers", legacy);
+    const repository = new MessagingRepository(storage);
+    expect((await repository.getActiveSubscribers(NOW)).map((s) => s.id)).toEqual(["ok"]);
+    await repository.add(adminInput, NOW);
+    expect(storage.values.get("subscribers:backup:v1")).toEqual(legacy);
+    const store = await repository.getStore(NOW);
+    expect(store.subscribers).toHaveLength(3);
+    expect(store.subscribers.find((s) => s.id === "dk")).toMatchObject({
+      contact: "+4532123456", suppressedAt: NOW.toISOString(), suppressionReason: "unsubscribe",
+    });
+  });
+
+  it("excludes active duplicates on either side of an incomplete legacy opt-out", async () => {
+    const storage = new MemoryStorage();
+    const email = { id: "first", name: "One", contactType: "email", contact: "one@example.com" };
+    storage.values.set("subscribers", [
+      email,
+      { ...email, name: "", id: "opt-out", suppressionReason: "unsubscribe" },
+      { ...email, id: "last", contact: "ONE@example.com" },
+    ]);
+    await expect(new MessagingRepository(storage).getActiveSubscribers(NOW)).resolves.toEqual([]);
+    await new MessagingRepository(storage).add(adminInput, NOW);
+    const reloaded = new MessagingRepository(storage);
+    await expect(reloaded.add({ ...adminInput, contact: email.contact }, NOW, false))
+      .rejects.toThrow(SubscriberSuppressedError);
+  });
+
+  it("still rejects invalid v1 records without disclosing the bad contact", async () => {
+    const storage = new MemoryStorage();
+    const repository = new MessagingRepository(storage);
+    const subscriber = await repository.add(adminInput, NOW);
+    storage.values.set("subscribers:v1", {
+      ...await repository.getStore(NOW),
+      subscribers: [subscriber, { ...subscriber, id: "bad", contact: "private-invalid" }],
+    });
+    await expect(repository.getStore(NOW)).rejects.toThrow(/^Enter a valid email address$/);
+  });
+
   it("normalizes legacy records and preserves an exact backup on first mutation", async () => {
     const storage = new MemoryStorage();
     const legacy = [{ id: "legacy-1", name: "Legacy", contactType: "email", contact: "legacy@example.com", timestamp: "2028-01-02T03:04:05.000Z" }];

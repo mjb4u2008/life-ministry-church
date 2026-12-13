@@ -53,8 +53,8 @@ export function ReminderSignup() {
 
   if (status === "success") {
     return (
-      <div className="animate-fade-in border-2 life-modernist-rule bg-[var(--modernist-paper)] p-7 text-center text-[var(--modernist-ink)] sm:p-9" role="status">
-        <div className="mx-auto mb-4 flex size-16 items-center justify-center bg-[var(--modernist-blue)]">
+      <div className="animate-fade-in rounded-3xl bg-white p-7 text-center text-[var(--text)] sm:p-9" role="status">
+        <div className="mx-auto mb-4 flex size-16 items-center justify-center bg-[var(--primary)]">
           <svg
             className="w-8 h-8 text-white"
             fill="none"
@@ -72,39 +72,15 @@ export function ReminderSignup() {
         <h3 className="mb-2 text-2xl font-extrabold">
           You&apos;re all set.
         </h3>
-        <p className="text-[var(--modernist-ink)]/70">
-          We&apos;ll remind you before the next service.
+        <p className="text-[var(--text)]/70">
+          You’re signed up for ministry reminders.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="border-2 life-modernist-rule bg-[var(--modernist-paper)] p-6 text-[var(--modernist-ink)] sm:p-8">
-      <div className="mb-7">
-        <div className="mb-4 flex size-12 items-center justify-center border-2 border-[var(--modernist-blue)]">
-          <svg
-            className="size-6 text-[var(--modernist-blue)]"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-            />
-          </svg>
-        </div>
-        <h3 className="text-3xl font-extrabold tracking-[-0.035em]">
-          Get a reminder
-        </h3>
-        <p className="mt-2 text-base text-[var(--modernist-ink)]/70">
-          We&apos;ll send one before the next gathering begins.
-        </p>
-      </div>
-
+    <div className="rounded-3xl bg-white p-6 text-[var(--text)] sm:p-8">
       <form onSubmit={handleSubmit} className="space-y-5">
         <label className="block text-sm font-bold" htmlFor="reminder-name">
           Name
@@ -114,21 +90,21 @@ export function ReminderSignup() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             autoComplete="name"
-            className="mt-2 min-h-12 w-full border-2 life-modernist-rule bg-white px-4 py-3 text-base outline-none transition-colors focus:border-[var(--modernist-blue)]"
+            className="mt-2 min-h-12 w-full rounded-xl border border-[#c0d0cc] bg-white px-4 py-3 text-base outline-none transition-colors focus:border-[var(--primary)]"
             required
           />
         </label>
 
         {/* Contact Type Toggle */}
-        <div className="flex border-2 life-modernist-rule bg-[var(--modernist-panel)] p-1" aria-label="Reminder type" role="group">
+        <div className="flex rounded-xl border border-[#c0d0cc] bg-[var(--mist)] p-1" aria-label="Reminder type" role="group">
           <button
             type="button"
             onClick={() => setContactType("email")}
             aria-pressed={contactType === "email"}
-            className={`min-h-11 flex-1 px-3 py-2 text-sm font-bold transition-colors ${
+            className={`rounded-lg min-h-11 flex-1 px-3 py-2 text-sm font-bold transition-colors ${
               contactType === "email"
-                ? "bg-[var(--modernist-ink)] text-white"
-                : "text-[var(--modernist-ink)]/65 hover:text-[var(--modernist-ink)]"
+                ? "bg-[var(--text)] text-white"
+                : "text-[var(--text)]/65 hover:text-[var(--text)]"
             }`}
           >
             Email
@@ -137,10 +113,10 @@ export function ReminderSignup() {
             type="button"
             onClick={() => setContactType("phone")}
             aria-pressed={contactType === "phone"}
-            className={`min-h-11 flex-1 px-3 py-2 text-sm font-bold transition-colors ${
+            className={`rounded-lg min-h-11 flex-1 px-3 py-2 text-sm font-bold transition-colors ${
               contactType === "phone"
-                ? "bg-[var(--modernist-ink)] text-white"
-                : "text-[var(--modernist-ink)]/65 hover:text-[var(--modernist-ink)]"
+                ? "bg-[var(--text)] text-white"
+                : "text-[var(--text)]/65 hover:text-[var(--text)]"
             }`}
           >
             Text Me
@@ -155,7 +131,7 @@ export function ReminderSignup() {
             value={contact}
             onChange={(e) => setContact(e.target.value)}
             autoComplete={contactType === "email" ? "email" : "tel"}
-            className="mt-2 min-h-12 w-full border-2 life-modernist-rule bg-white px-4 py-3 text-base outline-none transition-colors focus:border-[var(--modernist-blue)]"
+            className="mt-2 min-h-12 w-full rounded-xl border border-[#c0d0cc] bg-white px-4 py-3 text-base outline-none transition-colors focus:border-[var(--primary)]"
             required
           />
         </label>
@@ -164,10 +140,10 @@ export function ReminderSignup() {
           <p aria-live="polite" className="border-2 border-red-700 bg-red-50 p-3 text-sm text-red-700">{errorMessage}</p>
         )}
 
-        <label className="flex items-start gap-3 text-sm leading-relaxed text-[var(--modernist-ink)]/72">
+        <label className="flex items-start gap-3 text-sm leading-relaxed text-[var(--text)]/72">
           <input
             checked={consent}
-            className="mt-0.5 size-5 shrink-0 accent-[var(--modernist-blue)]"
+            className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]"
             onChange={(event) => setConsent(event.target.checked)}
             required
             type="checkbox"
@@ -180,11 +156,27 @@ export function ReminderSignup() {
         <button
           type="submit"
           disabled={isSubmitting || !name.trim() || !contact.trim() || !consent}
-          className="min-h-13 w-full bg-[var(--modernist-blue)] px-6 py-3 font-extrabold text-white transition-colors hover:bg-[var(--modernist-deep-blue)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-full min-h-13 w-full bg-[var(--primary)] px-6 py-3 font-extrabold text-white transition-colors hover:bg-[var(--text)] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {isSubmitting ? "Signing up..." : "Remind Me"}
+          {isSubmitting ? "Signing up..." : "Sign me up"}
         </button>
       </form>
     </div>
+  );
+}
+
+export function ReminderSection() {
+  return (
+    <section className="bg-[#e4eeeb] py-16 sm:py-24" id="reminded">
+      <div className="tide-wrap grid items-center gap-10 md:grid-cols-2 lg:gap-24">
+        <div>
+          <h2 className="tide-heading">Stay in touch with L.I.F.E.</h2>
+          <p className="mt-5 max-w-md text-lg text-[#455e60]">
+            Receive occasional ministry reminders by email or text. For a specific service, choose “Add to calendar” in the schedule.
+          </p>
+        </div>
+        <ReminderSignup />
+      </div>
+    </section>
   );
 }

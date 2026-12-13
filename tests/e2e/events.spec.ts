@@ -180,3 +180,36 @@ test("events: admin load failure blocks edits and offers retry", async ({ page }
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.getByLabel("Title")).toHaveCount(0);
 });
+
+test("events: public links follow one shared feed across empty, active and failed responses", async ({ page }) => {
+  let requests = 0;
+  let result: "empty" | "active" | "failed" = "empty";
+  await page.route("**/api/events", (route) => {
+    requests++;
+    return route.fulfill({
+      status: result === "failed" ? 503 : 200,
+      json: { events: result === "active" ? [publishedEvent] : [] },
+    });
+  });
+  await page.route("**/api/gatherings", (route) =>
+    route.fulfill({ json: { series: [], featured: null, upcoming: [], recent: [] } }));
+  await page.route("**/api/prayers", (route) => route.fulfill({ json: { prayers: [] } }));
+  await page.route("**/api/testimonies", (route) => route.fulfill({ json: { testimonies: [] } }));
+  await page.route("**/api/daily-scripture", (route) => route.fulfill({ json: {} }));
+  await page.goto("/");
+  await expect.poll(() => requests).toBe(1);
+  const toggle = page.getByRole("button", { name: "Open menu" });
+  if (await toggle.isVisible()) await toggle.click();
+  const links = page.locator('a[href="/events"]');
+  await expect(links).toHaveCount(0);
+  result = "active";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.locator("header").getByRole("link", { name: "Events" })).toBeVisible();
+  await expect(page.locator("main").getByRole("link", { name: /See events/ })).toBeVisible();
+  await expect(page.locator("footer").getByRole("link", { name: "Events" })).toBeVisible();
+  expect(requests).toBe(2);
+  result = "failed";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(links).toHaveCount(0);
+  expect(requests).toBe(3);
+});

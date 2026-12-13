@@ -5,7 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 import {
   BookOpen,
   CalendarDays,
+  Check,
+  Copy,
+  ArrowUpRight,
   ChevronRight,
+  PencilLine,
   HeartHandshake,
   HandCoins,
   ImageIcon,
@@ -13,88 +17,71 @@ import {
   MessageSquareText,
   PlaySquare,
 } from "lucide-react";
-import type {
-  GatheringOccurrence,
-  GatheringSeries,
-  GatheringStoreV1,
-} from "@/lib/gatherings";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import type { GatheringOccurrence, GatheringSeries, GatheringStoreV1 } from "@/lib/gatherings";
+import { sessionTime, weeklySessions } from "./weekly";
+import styles from "./Weekly.module.css";
 
-function currentOccurrence(
-  store: GatheringStoreV1,
-  seriesId: string,
-): GatheringOccurrence | undefined {
-  const now = Date.now();
-  const occurrences = store.occurrences
-    .filter(
-      (item) =>
-        item.seriesId === seriesId && item.status !== "cancelled",
-    )
-    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-  return occurrences.find((item) => Date.parse(item.endsAt) > now);
-}
+const groups = [
+  { title: "Teaching", links: [
+    { href: "/admin/legacy?tab=past-lessons", label: "Messages & media", icon: PlaySquare },
+    { href: "/admin/legacy?tab=daily-scripture", label: "Daily Scripture", icon: BookOpen },
+    { href: "/admin/legacy?tab=flyer", label: "Flyer generator", icon: ImageIcon },
+  ] },
+  { title: "People", links: [
+    { href: "/admin/care", label: "Pastoral care inbox", icon: HeartHandshake },
+    { href: "/admin/legacy?tab=messaging", label: "Messaging", icon: MessageSquareText },
+  ] },
+  { title: "Ministry", links: [
+    { href: "/admin/events", label: "Events center", icon: CalendarDays },
+    { href: "/admin/giving", label: "Online giving", icon: HandCoins },
+  ] },
+];
 
-function GatheringReadinessCard({
-  series,
-  occurrence,
-}: {
-  series: GatheringSeries;
-  occurrence?: GatheringOccurrence;
-}) {
-  const onWebsite = Boolean(
-    series.enabled &&
-      occurrence &&
-      (occurrence.status === "published" || occurrence.status === "live"),
-  );
-  return (
-    <Card className="border-0 shadow-sm">
-      <CardContent className="p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="font-body text-xs font-bold uppercase tracking-widest text-[#1a6fb5]">
-              {series.kind === "wednesday" ? "Midweek" : "Weekend"}
-            </p>
-            <h2 className="mt-2 break-words font-display text-2xl font-bold text-[#0a1a2f]">
-              {series.name}
-            </h2>
-          </div>
-          <span
-            className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
-              onWebsite
-                ? "bg-emerald-100 text-emerald-800"
-                : "bg-amber-100 text-amber-800"
-            }`}
-          >
-            {onWebsite ? "On website" : "Needs details"}
-          </span>
-        </div>
-        <div className="mt-5 rounded-xl bg-[#f7fafc] p-4 font-body text-sm text-[#4a6580]">
-          {occurrence ? (
-            <>
-              <p className="font-semibold text-[#0a1a2f]">{occurrence.title || "Message title needed"}</p>
-              <p className="mt-1">Scheduled for {occurrence.localDate}</p>
-            </>
-          ) : (
-            <p>Nothing scheduled yet.</p>
-          )}
-        </div>
-        <Button
-          className="mt-5 min-h-11 w-full bg-[#1a6fb5] font-body font-bold text-white hover:bg-[#155d99]"
-          render={<Link href={`/admin/gatherings/${series.id}`} />}
-        >
-          {occurrence ? "View or update" : "Set up gathering"}
-          <ChevronRight className="size-4" />
-        </Button>
-      </CardContent>
-    </Card>
-  );
+function Invitation({ series, slot }: { series: GatheringSeries; slot: GatheringOccurrence }) {
+  const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState("");
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  async function copy() {
+    const url = new URL("/watch", window.location.origin);
+    url.searchParams.set("session", series.kind);
+    url.searchParams.set("date", slot.localDate);
+    const invitation = [
+      `Join us online for ${series.name} at L.I.F.E. Ministry!`,
+      sessionTime(slot.startsAt),
+      slot.title !== series.name && slot.title,
+      slot.scripture,
+      url.href,
+    ].filter(Boolean).join("\n");
+    try {
+      await navigator.clipboard.writeText(invitation);
+      setManual("");
+      setCopied(true);
+    } catch {
+      setManual(invitation);
+    }
+  }
+
+  return <>
+    <button type="button" onClick={copy} className={styles.textLink} aria-live="polite">
+      {copied ? <Check size={16} /> : <Copy size={16} />}
+      {copied ? "Invitation copied" : "Copy invitation"}
+    </button>
+    {manual && <label className={styles.manual}>Select and copy this invitation
+      <textarea readOnly rows={6} value={manual} onFocus={event => event.target.select()} />
+    </label>}
+  </>;
 }
 
 export function AdminDashboard({ token, logout }: { token: string; logout: () => void }) {
   const [store, setStore] = useState<GatheringStoreV1 | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [now, setNow] = useState(() => new Date());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -119,92 +106,80 @@ export function AdminDashboard({ token, logout }: { token: string; logout: () =>
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(timer);
+    const clock = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(clock);
+    };
   }, [load]);
 
-  return (
-    <div className="min-h-screen bg-[#f0f4f8] pb-20 pt-20">
-      <header className="border-b border-[#dce8f2] bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-5 sm:px-6 lg:px-8">
-          <div>
-            <p className="font-body text-xs font-bold uppercase tracking-widest text-[#1a6fb5]">Ministry admin</p>
-            <h1 className="mt-1 font-display text-2xl font-bold text-[#0a1a2f]">This Week</h1>
-          </div>
-          <Button className="min-h-11" onClick={logout} variant="outline">Sign out</Button>
-        </div>
-      </header>
+  const sessions = store ? weeklySessions(store, now) : [];
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-        <p className="max-w-2xl font-body text-[#4a6580]">
-          Choose Wednesday or Sunday. Add the message and time, then put it on the website.
-        </p>
+  return (
+    <div className={styles.page}>
+      <div className={styles.wrap}>
+        <div className={styles.bar}>
+          <h1>This Week</h1>
+          <button className={styles.secondary} onClick={logout}>Sign out</button>
+        </div>
+        <p className={styles.note}>Prepare a message or copy an invitation to share with the congregation.</p>
 
         {loading ? (
-          <div className="flex min-h-56 items-center justify-center">
-            <LoaderCircle className="size-8 animate-spin text-[#1a6fb5]" aria-label="Loading gatherings" />
-          </div>
+          <LoaderCircle className="mx-auto my-16 size-8 animate-spin" aria-label="Loading gatherings" />
         ) : error ? (
-          <div className="mt-8 rounded-2xl border border-red-200 bg-red-50 p-6 text-red-800">
-            <p>{error}</p>
-            <Button className="mt-4" onClick={() => void load()} variant="outline">Try again</Button>
+          <div className={styles.error} role="alert">
+            {error} <button className={styles.secondary} onClick={() => void load()}>Try again</button>
           </div>
-        ) : store ? (
-          <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2">
-            {store.series
-              .filter((series) => series.kind === "sunday" || series.kind === "wednesday")
-              .sort((a, b) => (a.kind === "wednesday" ? -1 : b.kind === "wednesday" ? 1 : 0))
-              .map((series) => (
-                <GatheringReadinessCard
-                  key={series.id}
-                  occurrence={currentOccurrence(store, series.id)}
-                  series={series}
-                />
-              ))}
-          </div>
-        ) : null}
-
-        <section className="mt-10">
-          <h2 className="font-display text-2xl font-bold text-[#0a1a2f]">Creative and communication tools</h2>
-          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { href: "/admin/legacy?tab=flyer", label: "Flyer generator", icon: ImageIcon },
-              { href: "/admin/legacy?tab=daily-scripture", label: "Daily Scripture", icon: BookOpen },
-              { href: "/admin/legacy?tab=messaging", label: "Messaging", icon: MessageSquareText },
-              { href: "/admin/legacy?tab=past-lessons", label: "Messages & media", icon: PlaySquare },
-            ].map((tool) => (
-              <Link
-                className="flex min-h-20 items-center gap-3 rounded-xl border border-[#dce8f2] bg-white p-4 font-body font-bold text-[#0a1a2f] shadow-sm hover:border-[#1a6fb5]"
-                href={tool.href}
-                key={tool.href}
-              >
-                <tool.icon className="size-5 shrink-0 text-[#1a6fb5]" />
-                {tool.label}
-              </Link>
+        ) : (
+          <div className={styles.sessions}>
+            {sessions.map(({ series, slot, saved, visible, live }, index) => (
+              <article className={styles.card} key={series.id}>
+                <div className={styles.scene} data-kind={series.kind}>
+                  <span>{live ? "Live now" : !visible ? "Not on website yet" : index === 0 ? "Up next" : "Scheduled"}</span>
+                  <h2>{series.name}</h2>
+                  {slot && <time dateTime={slot.startsAt}>{sessionTime(slot.startsAt)}</time>}
+                </div>
+                <div className={styles.body}>
+                  <p className={styles.label}>
+                    {!visible ? "Needs details" : saved ? "Topic published" : "Weekly schedule"}
+                  </p>
+                  <h3>{saved?.title || (visible ? "Add this week’s topic" : "Set up this gathering")}</h3>
+                  {saved?.scripture && <p className={styles.note}>{saved.scripture}</p>}
+                  <div className={styles.actions}>
+                    <Link href={`/admin/gatherings/${series.id}`} className={styles.primary}>
+                      <PencilLine size={17} />
+                      {saved ? "Edit topic" : visible ? "Add topic" : "Set up gathering"}
+                    </Link>
+                    {visible && slot && (
+                      <>
+                        <Link className={styles.textLink} href={`/watch?session=${series.kind}`}>
+                          View site <ArrowUpRight size={16} />
+                        </Link>
+                        <Invitation key={slot.id} series={series} slot={slot} />
+                      </>
+                    )}
+                  </div>
+                </div>
+              </article>
             ))}
           </div>
-        </section>
+        )}
 
-        <section className="mt-10">
-          <h2 className="font-display text-2xl font-bold text-[#0a1a2f]">Ministry tools</h2>
-          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Link className="rounded-xl border border-[#dce8f2] bg-white p-5 shadow-sm hover:border-[#1a6fb5]" href="/admin/care">
-              <HeartHandshake className="size-6 text-[#1a6fb5]" />
-              <h3 className="mt-3 font-display text-xl font-bold text-[#0a1a2f]">Pastoral care inbox</h3>
-              <p className="mt-2 font-body text-sm text-[#4a6580]">Review private prayers and welcome first-time visitors.</p>
-            </Link>
-            <Link className="rounded-xl border border-[#dce8f2] bg-white p-5 shadow-sm hover:border-[#1a6fb5]" href="/admin/events">
-              <CalendarDays className="size-6 text-[#1a6fb5]" />
-              <h3 className="mt-3 font-display text-xl font-bold text-[#0a1a2f]">Events center</h3>
-              <p className="mt-2 font-body text-sm text-[#4a6580]">Create, publish, cancel, and update special events.</p>
-            </Link>
-            <Link className="rounded-xl border border-[#dce8f2] bg-white p-5 shadow-sm hover:border-[#1a6fb5]" href="/admin/giving">
-              <HandCoins className="size-6 text-[#1a6fb5]" />
-              <h3 className="mt-3 font-display text-xl font-bold text-[#0a1a2f]">Online giving</h3>
-              <p className="mt-2 font-body text-sm text-[#4a6580]">Connect or update the secure Zeffy donation form.</p>
-            </Link>
-          </div>
-        </section>
-      </main>
+        <div className={styles.tools}>
+          {groups.map(group => (
+            <section key={group.title}>
+              <h2>{group.title}</h2>
+              {group.links.map(tool => (
+                <Link key={tool.href} href={tool.href}>
+                  <tool.icon size={21} strokeWidth={1.65} />
+                  {tool.label}
+                  <ChevronRight className="ml-auto" size={17} />
+                </Link>
+              ))}
+            </section>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

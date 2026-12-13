@@ -158,10 +158,16 @@ const DEFAULT_DAILY_SCRIPTURE: DailyScripture = {
 
 // ─── Content functions ─────────────────────────────────────────────────────────
 
+// Only a confirmed missing record can start an empty editor. Let storage
+// failures propagate to authenticated reads and writes.
+export async function getEditableContent(): Promise<SiteContent> {
+  const data = await kv.get<SiteContent>("site-content");
+  return data === null ? DEFAULT_CONTENT : data;
+}
+
 export async function getContent(): Promise<SiteContent> {
   try {
-    const data = await kv.get<SiteContent>("site-content");
-    return data || DEFAULT_CONTENT;
+    return await getEditableContent();
   } catch (error) {
     console.error("KV error:", error);
     return DEFAULT_CONTENT;
@@ -173,7 +179,7 @@ export async function updateContent(
 ): Promise<SiteContent> {
   // Writes must not use the public read fallback: a transient read failure
   // must never turn into an apparently successful overwrite of real content.
-  const currentContent = await kv.get<SiteContent>("site-content") || DEFAULT_CONTENT;
+  const currentContent = await getEditableContent();
   const updatedContent: SiteContent = {
     ...currentContent,
     ...content,

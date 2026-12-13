@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getContent, updateContent } from "@/lib/data";
+import { getContent, getEditableContent, updateContent } from "@/lib/data";
 import { verifyToken } from "@/lib/auth";
 import { ContentUpdateValidationError, parseContentUpdate } from "@/lib/content-update";
 
@@ -29,14 +29,15 @@ function publicContent(content: Awaited<ReturnType<typeof getContent>>) {
 // GET allowlisted public content or the full authenticated legacy-admin record.
 export async function GET(request: NextRequest) {
   try {
-    const content = await getContent();
     if (request.nextUrl.searchParams.get("admin") === "1") {
       const authHeader = request.headers.get("authorization");
       const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
       if (!token || !verifyToken(token)) return json({ error: "Unauthorized" }, { status: 401 });
-      return json(content);
+      // Legacy records may predate the archive field.
+      const { youtubeVideos = [], ...content } = await getEditableContent();
+      return json({ ...content, youtubeVideos });
     }
-    return json(publicContent(content));
+    return json(publicContent(await getContent()));
   } catch (error) {
     console.error("Content read failed", error instanceof Error ? error.name : "UnknownError");
     return json(

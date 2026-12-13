@@ -5,16 +5,24 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
+  History,
   Download,
   LoaderCircle,
   RefreshCw,
   Sparkles,
-  Trash2,
+  CalendarClock,
+  ArrowUpRight,
+  Check,
+  CircleStop,
+  Send,
 } from "lucide-react";
 import {
+  DEFAULT_GATHERING_MINUTES,
   MINISTRY_JOIN_WINDOW_MINUTES,
   MINISTRY_TIMEZONE,
   MINISTRY_TIMEZONE_LABEL,
+  SUNDAY_START,
+  WEDNESDAY_START,
   buildOccurrenceTimesFromLocalRange,
   type GatheringOccurrence,
   type GatheringSchedule,
@@ -22,10 +30,8 @@ import {
   type GatheringStatus,
   type GatheringStoreV1,
 } from "@/lib/gatherings";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { sessionTime, weeklySessions } from "./weekly";
+import styles from "./Weekly.module.css";
 
 function localParts(now: Date, timezone: string) {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -70,31 +76,6 @@ function localDateWeekday(localDate: string) {
   return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
 }
 
-export function formatPreviewTime(
-  instant: string,
-  timezone = MINISTRY_TIMEZONE,
-) {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  }).format(new Date(instant));
-}
-
-function formatEndTime(instant: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: MINISTRY_TIMEZONE,
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  }).format(new Date(instant));
-}
-
 export function nextScheduledLocalDate(
   dayOfWeek: number,
   localTime: string,
@@ -105,19 +86,6 @@ export function nextScheduledLocalDate(
   let daysUntil = (dayOfWeek - local.weekday + 7) % 7;
   if (daysUntil === 0 && local.time >= localTime) daysUntil = 7;
   return addLocalDays(local.date, daysUntil);
-}
-
-function currentOccurrence(store: GatheringStoreV1, seriesId: string) {
-  const now = Date.now();
-  return store.occurrences
-    .filter(
-      (item) =>
-        item.seriesId === seriesId &&
-        item.status !== "cancelled" &&
-        item.status !== "completed" &&
-        Date.parse(item.endsAt) > now,
-    )
-    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
 }
 
 function expectedDay(series: GatheringSeries): GatheringSchedule["dayOfWeek"] {
@@ -148,11 +116,13 @@ export function GatheringEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [dirty, setDirty] = useState(false);
 
-  const [startTime, setStartTime] = useState("19:00");
-  const [endTime, setEndTime] = useState("20:30");
+  const [startTime, setStartTime] = useState(WEDNESDAY_START);
+  const [endTime, setEndTime] = useState(addMinutes(WEDNESDAY_START, DEFAULT_GATHERING_MINUTES));
   const [meetUrl, setMeetUrl] = useState("");
 
+  const [slot, setSlot] = useState<GatheringOccurrence>();
   const [occurrenceId, setOccurrenceId] = useState<string | null>(null);
   const [localDate, setLocalDate] = useState("");
   const [title, setTitle] = useState("");
@@ -167,9 +137,18 @@ export function GatheringEditor({
   const [bannerError, setBannerError] = useState("");
 
   const series = store?.series.find((item) => item.id === seriesId);
+  const joinWindowMinutes = series?.enabled ? series.joinWindowMinutes : MINISTRY_JOIN_WINDOW_MINUTES;
+  const slots = useMemo(() => store
+    ? weeklySessions(store).find((item) => item.series.id === seriesId)?.slots ?? []
+    : [], [store, seriesId]);
+  const newDate = Boolean(slot && slot.localDate !== localDate);
+  const secondary = slots.find((item) => item.status !== "draft")?.id !== slot?.id;
 
   const populate = useCallback(
-    (nextStore: GatheringStoreV1) => {
+    (nextStore: GatheringStoreV1, selectedId?: string) => {
+      setDirty(false);
+      setError("");
+      setSuccess("");
       const nextSeries = nextStore.series.find((item) => item.id === seriesId);
       if (!nextSeries) {
         setStore(nextStore);
@@ -177,28 +156,31 @@ export function GatheringEditor({
         return;
       }
 
-      const fallbackTime = nextSeries.kind === "sunday" ? "10:00" : "19:00";
+      const fallbackTime = nextSeries.kind === "sunday" ? SUNDAY_START : WEDNESDAY_START;
       const schedule = nextSeries.schedule ?? {
         dayOfWeek: expectedDay(nextSeries),
         localTime: fallbackTime,
         timezone: MINISTRY_TIMEZONE,
-        durationMinutes: 90,
+        durationMinutes: DEFAULT_GATHERING_MINUTES,
       };
-      const occurrence = currentOccurrence(nextStore, seriesId);
-      const nextStartTime = occurrence
-        ? localParts(new Date(occurrence.startsAt), MINISTRY_TIMEZONE).time
+      const session = weeklySessions(nextStore).find((item) => item.series.id === seriesId);
+      const selected = session?.slots.find((item) => item.id === selectedId) ?? session?.slot;
+      const occurrence = nextStore.occurrences.find((item) => item.id === selected?.id);
+      setSlot(selected);
+      const nextStartTime = selected
+        ? localParts(new Date(selected.startsAt), MINISTRY_TIMEZONE).time
         : schedule.localTime;
-      const nextEndTime = occurrence
-        ? localParts(new Date(occurrence.endsAt), MINISTRY_TIMEZONE).time
+      const nextEndTime = selected
+        ? localParts(new Date(selected.endsAt), MINISTRY_TIMEZONE).time
         : addMinutes(nextStartTime, schedule.durationMinutes);
 
       setStore(nextStore);
       setStartTime(nextStartTime);
       setEndTime(nextEndTime);
-      setMeetUrl(nextSeries.defaultMeetUrl);
+      setMeetUrl(occurrence?.meetUrlOverride || nextSeries.defaultMeetUrl);
       setOccurrenceId(occurrence?.id ?? null);
       setLocalDate(
-        occurrence?.localDate ??
+        selected?.localDate ??
           nextScheduledLocalDate(
             expectedDay(nextSeries),
             nextStartTime,
@@ -220,6 +202,7 @@ export function GatheringEditor({
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
+    setSuccess("");
     try {
       const response = await fetch("/api/gatherings?admin=1", {
         cache: "no-store",
@@ -242,6 +225,16 @@ export function GatheringEditor({
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   const previewTimes = useMemo(() => {
     if (!localDate || !startTime || !endTime) return null;
@@ -342,6 +335,12 @@ export function GatheringEditor({
         const dayName = requiredDay === 0 ? "Sunday" : requiredDay === 3 ? "Wednesday" : "correct";
         throw new Error(`Choose a ${dayName} date for ${series.name}.`);
       }
+      if (store.occurrences.some((entry) =>
+        entry.seriesId === series.id && (newDate || entry.id !== occurrenceId) &&
+        (entry.localDate === localDate || entry.id === `${series.id}:${localDate}`),
+      )) {
+        throw new Error("That date already has a message or was skipped. Choose another date.");
+      }
       if (!meetUrl.trim()) throw new Error("Add the Google Meet link.");
 
       const durationMinutes = Math.round(
@@ -353,24 +352,27 @@ export function GatheringEditor({
       }
 
       const now = new Date().toISOString();
+      const existing = !newDate ? store.occurrences.find((item) => item.id === occurrenceId) : undefined;
+      const separateDate = (newDate || secondary) && series.enabled;
+      const keepSchedule = series.schedule && (separateDate ||
+        (previewTimes.startsAt === slot?.startsAt && previewTimes.endsAt === slot.endsAt));
+      const overrideRoom = existing?.meetUrlOverride ||
+        (separateDate && meetUrl.trim() !== series.defaultMeetUrl);
       const nextSeries: GatheringSeries = {
         ...series,
         enabled: true,
-        schedule: {
+        schedule: keepSchedule ? series.schedule : {
           dayOfWeek: requiredDay,
           localTime: startTime,
           timezone: MINISTRY_TIMEZONE,
           durationMinutes,
         },
-        defaultMeetUrl: meetUrl.trim(),
-        joinWindowMinutes: MINISTRY_JOIN_WINDOW_MINUTES,
+        defaultMeetUrl: overrideRoom ? series.defaultMeetUrl : meetUrl.trim(),
+        joinWindowMinutes,
         updatedAt: now,
       };
-      const existing = occurrenceId
-        ? store.occurrences.find((item) => item.id === occurrenceId)
-        : undefined;
       const occurrence: GatheringOccurrence = {
-        id: occurrenceId ?? `${series.id}:${localDate}`,
+        id: existing?.id ?? `${series.id}:${localDate}`,
         seriesId: series.id,
         localDate,
         startsAt: previewTimes.startsAt,
@@ -381,6 +383,8 @@ export function GatheringEditor({
         description: description.trim(),
         updatedAt: now,
         publishedAt: existing?.publishedAt ?? now,
+        ...(overrideRoom ? { meetUrlOverride: meetUrl.trim() } : {}),
+        ...(existing?.bannerUrl ? { bannerUrl: existing.bannerUrl } : {}),
         ...(replayUrl.trim() ? { replayUrl: replayUrl.trim() } : {}),
       };
       const publishedStore = await put({
@@ -390,11 +394,11 @@ export function GatheringEditor({
         occurrence,
       });
       setStore(publishedStore);
+      setDirty(false);
+      setSlot(occurrence);
       setOccurrenceId(occurrence.id);
       setStatus("published");
-      setSuccess(
-        `${nextSeries.name} is on the website. The Meet button will open automatically 30 minutes before it starts.`,
-      );
+      setSuccess("Your topic is on the website.");
     } catch (saveError) {
       setError(
         saveError instanceof Error && saveError.message === "SESSION_EXPIRED"
@@ -410,34 +414,42 @@ export function GatheringEditor({
     }
   };
 
-  const remove = async () => {
-    if (!store || !series || !occurrenceId) return;
-    const confirmed = window.confirm(
-      `Delete ${title.trim() ? `“${title.trim()}”` : "this gathering"} from the website?`,
-    );
+  const closeSession = async () => {
+    if (!store || !series || !slot || newDate) return;
+    const now = new Date();
+    const started = now.getTime() > Date.parse(slot.startsAt);
+    if (now.getTime() >= Date.parse(slot.endsAt)) {
+      setError("This gathering has ended. Reload for the next date.");
+      return;
+    }
+    const confirmed = window.confirm(started
+      ? `End ${series.name} now? The Join button will close and the next gathering will take its place.`
+      : `Skip ${series.name} on ${sessionTime(slot.startsAt)}? This removes the topic and closes the room for that date only.`);
     if (!confirmed) return;
-
     setSaving(true);
     setError("");
     setSuccess("");
     try {
-      const nextStore = await put({
+      const nextStore = await put(!started && occurrenceId ? {
         operation: "delete-occurrence",
         expectedRevision: store.revision,
         occurrenceId,
+      } : {
+        operation: "upsert-occurrence",
+        expectedRevision: store.revision,
+        occurrence: {
+          ...slot,
+          status: started ? "completed" : "cancelled",
+          ...(started ? { endsAt: now.toISOString(), completedAt: now.toISOString() } : {}),
+          updatedAt: now.toISOString(),
+        },
       });
       populate(nextStore);
-      setSuccess(`${series.name} was deleted from the website.`);
-    } catch (deleteError) {
-      setError(
-        deleteError instanceof Error && deleteError.message === "SESSION_EXPIRED"
-          ? "Your session expired. Please sign in again."
-          : deleteError instanceof Error && deleteError.message === "CONFLICT"
-            ? "Someone else changed this gathering. Reload the latest version before deleting it."
-            : deleteError instanceof Error
-              ? deleteError.message
-              : "The gathering could not be deleted.",
-      );
+      setSuccess(started ? "Gathering ended. The next date is ready." : "Gathering skipped. The next date is ready.");
+    } catch (err) {
+      setError(err instanceof Error && err.message === "CONFLICT"
+        ? "Someone else changed this gathering. Reload the latest version first."
+        : "Unable to update this gathering. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -452,287 +464,208 @@ export function GatheringEditor({
     link.click();
   };
 
-  if (loading) {
+  if (loading || !series || !store) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f0f4f8] pt-20">
-        <LoaderCircle
-          className="size-8 animate-spin text-[#1a6fb5]"
-          aria-label="Loading editor"
-        />
+      <div className={styles.page}>
+        <div className={styles.wrap}>
+          {loading ? <LoaderCircle className="mx-auto size-8 animate-spin" aria-label="Loading editor" /> : (
+            <>
+              <p role="alert">{error || "Gathering not found"}</p>
+              <Link className={styles.textLink} href="/admin">Back to admin</Link>
+              <button className={styles.secondary} onClick={() => void load()}>Try again</button>
+            </>
+          )}
+        </div>
       </div>
     );
   }
 
-  if (!series) {
-    return (
-      <div className="min-h-screen bg-[#f0f4f8] px-4 pb-20 pt-28 text-center">
-        <h1 className="font-display text-3xl font-bold text-[#0a1a2f]">
-          Gathering not found
-        </h1>
-        <p className="mt-3 text-[#4a6580]">{error}</p>
-        <Button className="mt-6" render={<Link href="/admin" />}>
-          Back to admin
-        </Button>
-      </div>
-    );
-  }
+  const published = !newDate && series.enabled && (status === "published" || status === "live");
+  const previous = store.occurrences
+    .filter(item => item.title && item.localDate < localDate &&
+      (item.status === "completed" ||
+        (["published", "live"].includes(item.status) && Date.parse(item.endsAt) <= Date.now())))
+    .sort((a, b) => b.startsAt.localeCompare(a.startsAt))
+    .slice(0, 6);
+  const started = slot && Date.parse(slot.startsAt) < Date.now();
+  const publicUrl = `/watch?session=${series.kind}${secondary ? `&date=${localDate}` : ""}`;
 
-  const isOnWebsite =
-    series.enabled && (status === "published" || status === "live");
+  const changeDate = (date: string) => {
+    const changing = Boolean(slot && date !== slot.localDate);
+    if (changing !== newDate && slot) {
+      setReplayUrl(changing ? "" : slot.replayUrl ?? "");
+      if (slot.meetUrlOverride) setMeetUrl(changing ? series.defaultMeetUrl : slot.meetUrlOverride);
+      setBanner(null);
+      setBannerMime(null);
+    }
+    setLocalDate(date);
+  };
 
   return (
-    <div className="min-h-screen bg-[#f0f4f8] pb-24 pt-20">
-      <header className="border-b border-[#dce8f2] bg-white">
-        <div className="mx-auto max-w-4xl px-4 py-5 sm:px-6 lg:px-8">
-          <Link
-            className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#1a6fb5]"
-            href="/admin"
-          >
-            <ArrowLeft className="size-4" /> This Week
-          </Link>
-          <h1 className="mt-2 font-display text-3xl font-bold text-[#0a1a2f] sm:text-4xl">
-            Prepare {series.name}
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#4a6580] sm:text-base">
-            Add the message and time, generate the Sunday header if you want it,
-            then put this gathering on the website.
+    <div className={styles.page}>
+      <div className={styles.wrap}>
+        <Link className={styles.textLink} href="/admin" onNavigate={event => {
+          if (dirty && !window.confirm("Discard your unsaved edits and return to This Week?")) event.preventDefault();
+        }}><ArrowLeft size={17} /> This Week</Link>
+        <div className={styles.editorTitle} data-kind={series.kind}>
+          <h1><span>Prepare</span> {series.name}</h1>
+          <p className={styles.note}>
+            {previewTimes ? sessionTime(previewTimes.startsAt) : "Check the date and time"}
+            {" · "}{newDate ? "New topic" : published ? "Topic published" : series.enabled && slot && !occurrenceId ? "Weekly schedule" : "Not on website yet"}
           </p>
         </div>
-      </header>
-
-      <main className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-        {error && (
-          <div
-            className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
-            role="alert"
-          >
-            {error}
-            {error.includes("Reload") && (
-              <Button
-                className="mt-3 min-h-11 w-full sm:w-auto"
-                onClick={() => void load()}
-                variant="outline"
-              >
-                <RefreshCw className="size-4" /> Reload latest
-              </Button>
+        <div className={styles.editor}>
+          <fieldset disabled={saving} className={styles.fields} onChange={(event) => {
+            if (event.target instanceof HTMLSelectElement) return;
+            setDirty(true);
+            setSuccess("");
+            setError("");
+          }}>
+            {slots.length > 1 && (
+              <label>Choose a gathering
+                <select disabled={generatingBanner} value={slot?.id} onChange={(event) => {
+                  if (dirty && !window.confirm("Discard your unsaved edits and open another gathering?")) return;
+                  populate(store, event.target.value);
+                }}>
+                  {slots.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {sessionTime(item.startsAt)} · {item.title || series.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
-          </div>
-        )}
-        {success && (
-          <div
-            className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
-            role="status"
-          >
-            {success}
-          </div>
-        )}
-
-        <Card className="border-0 shadow-sm">
-          <CardHeader>
-            <CardTitle>Gathering details</CardTitle>
-            <p className="text-sm text-[#4a6580]">
-              All dates and times use {MINISTRY_TIMEZONE_LABEL}. The website
-              automatically shows whichever published gathering comes next.
-            </p>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <label className="text-sm font-bold">
-                Date
-                <Input
-                  className="mt-2 h-12 px-4 text-base"
-                  onChange={(event) => setLocalDate(event.target.value)}
-                  type="date"
-                  value={localDate}
-                />
-              </label>
-              <label className="text-sm font-bold">
-                Start time
-                <Input
-                  className="mt-2 h-12 px-4 text-base"
-                  onChange={(event) => setStartTime(event.target.value)}
-                  type="time"
-                  value={startTime}
-                />
-              </label>
-              <label className="text-sm font-bold">
-                End time
-                <Input
-                  className="mt-2 h-12 px-4 text-base"
-                  onChange={(event) => setEndTime(event.target.value)}
-                  type="time"
-                  value={endTime}
-                />
-              </label>
-            </div>
-            <label className="block text-sm font-bold">
-              Message title
-              <Input
-                className="mt-2 h-12 px-4 text-base"
-                maxLength={120}
-                onChange={(event) => setTitle(event.target.value)}
-                value={title}
-              />
+            {previous.length > 0 && (!occurrenceId || newDate) && (
+              <details className={styles.reuse}>
+                <summary><History size={18} /> Start from a past message</summary>
+                <p className={styles.note}>Copy the title, Scripture and description. The date and links stay the same.</p>
+                {previous.map(item => (
+                  <button key={item.id} type="button" disabled={generatingBanner} onClick={event => {
+                    if ((title || scripture || description) && !window.confirm("Replace the current title, Scripture and description with this message?")) return;
+                    event.currentTarget.closest("details")?.removeAttribute("open");
+                    setTitle(item.title);
+                    setScripture(item.scripture);
+                    setDescription(item.description);
+                    setBanner(null);
+                    setBannerMime(null);
+                    setBannerError("");
+                    setDirty(true);
+                    setError("");
+                    setSuccess("");
+                    document.getElementById("message-title")?.focus();
+                  }}>
+                    <span>{sessionTime(item.startsAt)}</span>
+                    {item.title}
+                  </button>
+                ))}
+              </details>
+            )}
+            <label>Message title
+              <textarea id="message-title" rows={2} maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)}
+                placeholder="What will you teach this week?" />
             </label>
-            <label className="block text-sm font-bold">
-              Scripture
-              <Input
-                className="mt-2 h-12 px-4 text-base"
-                maxLength={100}
-                onChange={(event) => setScripture(event.target.value)}
-                placeholder="For example: James 1:5"
-                value={scripture}
-              />
+            <label>Scripture
+              <textarea rows={2} maxLength={100} value={scripture} onChange={(event) => setScripture(event.target.value)}
+                placeholder="John 15:1–8, Psalm 1:1–3" />
             </label>
-            <label className="block text-sm font-bold">
-              Description
-              <Textarea
-                className="mt-2 min-h-32 px-4 py-3 text-base"
-                maxLength={2000}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder="A short invitation or summary of the message"
-                value={description}
-              />
+            <label>Description
+              <textarea rows={5} maxLength={2000} value={description} onChange={(event) => setDescription(event.target.value)}
+                placeholder="Invite the congregation into this week’s message." />
             </label>
-
-            {series.kind === "sunday" && (
-              <div className="rounded-2xl border border-[#dce8f2] bg-[#f7fafc] p-4 sm:p-5">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="font-bold text-[#0a1a2f]">Sunday sermon header</p>
-                    <p className="mt-1 text-sm text-[#4a6580]">
-                      Uses the same image style Pastor Mike already knows.
-                    </p>
-                  </div>
-                  <Button
-                    className="min-h-12 w-full bg-[#0a1a2f] text-white sm:w-auto"
-                    disabled={generatingBanner || !title.trim()}
-                    onClick={() => void generateBanner()}
-                  >
-                    {generatingBanner ? (
-                      <LoaderCircle className="size-4 animate-spin" />
-                    ) : (
-                      <Sparkles className="size-4" />
-                    )}
-                    {generatingBanner ? "Generating header…" : "Generate header"}
-                  </Button>
+            <details open={!series.defaultMeetUrl && !slot?.meetUrlOverride}>
+              <summary><CalendarClock size={19} /> Schedule &amp; links</summary>
+              <div className={styles.settings}>
+                <p className={styles.note}>Times use {MINISTRY_TIMEZONE_LABEL}. {newDate && series.enabled
+                  ? "Saving creates a separate topic for this date. The original gathering and weekly schedule stay unchanged."
+                  : secondary && series.enabled ? "Changes apply only to this date."
+                  : "Changing the start or end time also updates the weekly schedule."}</p>
+                <label>Date
+                  <input type="date" value={localDate} onChange={(event) => changeDate(event.target.value)} />
+                </label>
+                <div className={styles.times}>
+                  <label>Start time
+                    <input type="time" value={startTime} onChange={(event) => setStartTime(event.target.value)} />
+                  </label>
+                  <label>End time
+                    <input type="time" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
+                  </label>
                 </div>
-                {bannerError && (
-                  <p className="mt-4 text-sm text-red-700" role="alert">
-                    {bannerError}
-                  </p>
-                )}
+                <label>Google Meet link
+                  <input type="url" value={meetUrl} onChange={(event) => setMeetUrl(event.target.value)} placeholder="https://meet.google.com/…" />
+                </label>
+                <p className={styles.note}>The Join button appears {joinWindowMinutes
+                  ? `${joinWindowMinutes} minute${joinWindowMinutes === 1 ? "" : "s"} before the gathering starts.`
+                  : "when the gathering starts."}</p>
+                <label>Replay URL (optional)
+                  <input type="url" value={replayUrl} onChange={(event) => setReplayUrl(event.target.value)} placeholder="https://youtube.com/…" />
+                </label>
+              </div>
+            </details>
+          </fieldset>
+          <aside className={styles.preview} aria-label="Website preview">
+            <div className={styles.card}>
+              <div className={styles.scene} data-kind={series.kind}>
+                <span>Website preview</span>
+                <h2>{series.name}</h2>
+                {previewTimes && <time dateTime={previewTimes.startsAt}>{sessionTime(previewTimes.startsAt)}</time>}
+              </div>
+              <div className={styles.body}>
+                <h3>{title.trim() || series.name}</h3>
+                {scripture && <p className={styles.scripture}>{scripture}</p>}
+                {description && <p className={styles.description}>{description}</p>}
+              </div>
+            </div>
+            {published && !success && (
+              <Link className={styles.textLink} href={publicUrl} target="_blank" rel="noopener noreferrer">
+                View on website <ArrowUpRight size={17} />
+              </Link>
+            )}
+            {series.kind === "sunday" && (
+              <div className={styles.banner}>
+                <h3>Sunday sermon header</h3>
+                <p className={styles.note}>Create a separate image to share with your congregation.</p>
+                <button className={styles.secondary} disabled={generatingBanner || !title.trim()} onClick={() => void generateBanner()}>
+                  <Sparkles size={17} /> {generatingBanner ? "Generating header…" : "Generate header"}
+                </button>
+                {bannerError && <p className={styles.error} role="alert">{bannerError}</p>}
                 {banner && bannerMime && (
-                  <div className="mt-5 space-y-4">
-                    <Image
-                      alt="Generated sermon header"
-                      className="h-auto w-full rounded-xl"
-                      height={450}
-                      src={`data:${bannerMime};base64,${banner}`}
-                      unoptimized
-                      width={800}
-                    />
-                    <Button
-                      className="min-h-11 w-full sm:w-auto"
-                      onClick={downloadBanner}
-                      variant="outline"
-                    >
-                      <Download className="size-4" /> Download header
-                    </Button>
-                  </div>
+                  <>
+                    <Image alt="Generated sermon header" className="mt-3 h-auto w-full rounded-xl" height={450}
+                      src={`data:${bannerMime};base64,${banner}`} unoptimized width={800} />
+                    <button className={styles.secondary} onClick={downloadBanner}><Download size={17} /> Download header</button>
+                  </>
                 )}
               </div>
             )}
-          </CardContent>
-        </Card>
-
-        <Card className="border-0 shadow-sm">
-          <CardHeader>
-            <CardTitle>Links</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <label className="block text-sm font-bold">
-              Google Meet link
-              <Input
-                className="mt-2 h-12 px-4 text-base"
-                onChange={(event) => setMeetUrl(event.target.value)}
-                placeholder="https://meet.google.com/xxx-xxxx-xxx"
-                type="url"
-                value={meetUrl}
-              />
-              <span className="mt-2 block font-normal leading-relaxed text-[#4a6580]">
-                The Join button opens automatically 30 minutes before preaching
-                starts. The link stays hidden before then.
-              </span>
-            </label>
-            <label className="block text-sm font-bold">
-              Replay URL <span className="font-normal text-[#4a6580]">(optional)</span>
-              <Input
-                className="mt-2 h-12 px-4 text-base"
-                onChange={(event) => setReplayUrl(event.target.value)}
-                placeholder="https://youtube.com/watch?v=..."
-                type="url"
-                value={replayUrl}
-              />
-            </label>
-          </CardContent>
-        </Card>
-
-        <Card className="border border-[#bfd5e5] shadow-sm">
-          <CardHeader className="flex-row items-center justify-between gap-3">
-            <CardTitle>Website preview</CardTitle>
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-bold ${
-                isOnWebsite
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-[#eef3f7] text-[#4a6580]"
-              }`}
-            >
-              {isOnWebsite ? "On website" : "Not on website yet"}
-            </span>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs font-bold uppercase tracking-widest text-[#1a6fb5]">
-              {series.name}
-            </p>
-            <h2 className="mt-2 break-words font-display text-3xl font-bold text-[#0a1a2f]">
-              {title || "Message title"}
-            </h2>
-            {scripture && (
-              <p className="mt-2 font-semibold text-[#1a6fb5]">{scripture}</p>
-            )}
-            {description && (
-              <p className="mt-4 whitespace-pre-wrap text-[#4a6580]">
-                {description}
-              </p>
-            )}
-            {previewTimes && (
-              <p className="mt-4 text-sm text-[#4a6580]">
-                {formatPreviewTime(previewTimes.startsAt)} to{" "}
-                {formatEndTime(previewTimes.endsAt)}
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
-          <Button
-            className="min-h-14 bg-[#1a6fb5] text-base font-bold text-white"
-            disabled={saving}
-            onClick={() => void publish()}
-          >
-            {saving ? "Working…" : "Put on website"}
-          </Button>
-          <Button
-            className="min-h-14 text-red-700"
-            disabled={saving || !occurrenceId}
-            onClick={() => void remove()}
-            variant="outline"
-          >
-            <Trash2 className="size-4" /> Delete this gathering
-          </Button>
+          </aside>
+          {slot && !newDate && (
+            <button className={styles.skip} disabled={saving} onClick={() => void closeSession()}>
+              <CircleStop size={18} /> {started ? "End gathering now" : "Skip this gathering"}
+            </button>
+          )}
         </div>
-      </main>
+      </div>
+      <div className={styles.dock}>
+        <div className={styles.wrap}>
+          {error && <div className={styles.error} role="alert">
+            {error}
+            {error.includes("Reload") && (
+              <button className={styles.secondary} onClick={() => void load()}><RefreshCw size={16} /> Reload latest</button>
+            )}
+          </div>}
+          {success && <p role="status" className={styles.success}>
+            <Check size={18} /> {success}
+            {published && (
+              <Link href={publicUrl} target="_blank" rel="noopener noreferrer">
+                View on website <ArrowUpRight size={16} />
+              </Link>
+            )}
+          </p>}
+          <button className={styles.primary} disabled={saving} onClick={() => void publish()}>
+            <Send size={17} /> {saving ? "Saving…" : published ? "Update website" : "Put on website"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

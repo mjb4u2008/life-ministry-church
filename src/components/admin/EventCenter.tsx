@@ -120,54 +120,54 @@ export function EventCenter({ token, logout }: { token: string; logout: () => vo
   };
 
   return (
-    <main className="min-h-screen bg-[#f0f4f8] pb-24 pt-24">
+    <div className="tide-page pb-24 pt-28 [--input:#b0c7c2] [--ring:#13585b] md:pt-32">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div><p className="text-xs font-bold uppercase tracking-widest text-[#1a6fb5]">Ministry admin</p><h1 className="mt-2 font-display text-4xl font-bold text-[#0a1a2f]">Events Center</h1></div>
-          <div className="flex gap-2"><Button className="min-h-11" onClick={reset} variant="outline"><CalendarPlus className="size-4" /> New event</Button><Button className="min-h-11" onClick={logout} variant="outline">Sign out</Button></div>
+          <h1 className="font-display text-4xl font-normal tracking-tight sm:text-5xl">Events Center</h1>
+          <div className="flex flex-wrap gap-2"><Button className="min-h-11 rounded-full px-5" onClick={reset} variant="outline"><CalendarPlus className="size-4" /> New event</Button><Button className="min-h-11 rounded-full px-5" onClick={logout} variant="outline">Sign out</Button></div>
         </div>
-        {loading ? <div className="flex min-h-64 items-center justify-center"><LoaderCircle className="size-8 animate-spin text-[#1a6fb5]" /></div>
+        {loading ? <div className="flex min-h-64 items-center justify-center"><LoaderCircle className="size-8 animate-spin text-[#13585b]" /></div>
           : !store ? <div className="mt-8 rounded-2xl border border-red-200 bg-red-50 p-7 text-center text-red-800"><p>{error || "Events could not be loaded."}</p><Button className="mt-4 min-h-11" onClick={() => void load()} variant="outline">Try again</Button></div>
           : (
-          <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[0.7fr_1.3fr]">
-            <aside className="space-y-3">
-              <h2 className="font-display text-xl font-bold text-[#0a1a2f]">Saved events</h2>
+          <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[0.65fr_1.35fr] lg:gap-10">
+            <aside className="min-w-0 space-y-3">
+              <h2 className="font-display text-3xl font-normal tracking-tight">Saved events</h2>
               {store?.events.length ? [...store.events].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).map((event) => (
-                <button className={`w-full rounded-xl border bg-white p-4 text-left ${selectedId === event.id ? "border-[#1a6fb5] ring-2 ring-[#1a6fb5]/10" : "border-[#dce8f2]"}`} key={event.id} onClick={() => choose(event)}>
-                  <span className="block font-body text-xs font-bold uppercase text-[#1a6fb5]">{event.status}</span><span className="mt-1 block font-display text-lg font-bold text-[#0a1a2f]">{event.title}</span><span className="mt-1 block text-sm text-[#4a6580]">{new Intl.DateTimeFormat("en-US", { timeZone: MINISTRY_TIMEZONE }).format(new Date(event.startsAt))}</span>
+                <button aria-pressed={selectedId === event.id} className={`w-full rounded-2xl border bg-white p-5 text-left transition-colors hover:border-[#13585b] ${selectedId === event.id ? "border-[#13585b] ring-2 ring-[#13585b]/15" : "border-[#d6e3df]"}`} key={event.id} onClick={() => choose(event)}>
+                  <span className="block font-body text-sm font-semibold capitalize text-[#13585b]">{event.status}</span><span className="mt-1 block font-body text-lg font-semibold text-[#102c34]">{event.title}</span><span className="mt-1 block text-sm text-[#455e60]">{new Intl.DateTimeFormat("en-US", { timeZone: MINISTRY_TIMEZONE }).format(new Date(event.startsAt))}</span>
                 </button>
-              )) : <p className="rounded-xl bg-white p-5 text-sm text-[#4a6580]">No special events yet.</p>}
+              )) : <p className="rounded-xl bg-white p-5 text-sm text-[#455e60]">No special events yet.</p>}
             </aside>
-            <section className="rounded-2xl bg-white p-5 shadow-sm sm:p-7">
-              <h2 className="font-display text-2xl font-bold text-[#0a1a2f]">{selectedId ? "Edit event" : "Create event"}</h2>
+            <section className="min-w-0 rounded-3xl border border-[#d6e3df] bg-white p-5 sm:p-8">
+              <h2 className="font-display text-3xl font-normal tracking-tight">{selectedId ? "Edit event" : "Create event"}</h2>
               <div className="mt-6 space-y-5">
-                <label className="block text-sm font-bold">Title<Input className="mt-2 h-12 px-4 text-base" maxLength={120} onChange={(event) => setTitle(event.target.value)} value={title} /></label>
-                <label className="block text-sm font-bold">Description<Textarea className="mt-2 min-h-32 px-4 py-3 text-base" maxLength={3000} onChange={(event) => setDescription(event.target.value)} value={description} /></label>
-                <p className="rounded-xl bg-[#f0f4f8] p-4 text-sm text-[#4a6580]">All event times use <strong className="text-[#0a1a2f]">{MINISTRY_TIMEZONE_LABEL}</strong>.</p>
+                <label className="block text-base font-semibold">Title<Input className="mt-2 h-12 rounded-xl px-3 font-normal md:text-base" maxLength={120} onChange={(event) => setTitle(event.target.value)} value={title} /></label>
+                <label className="block text-base font-semibold">Description<Textarea className="mt-2 min-h-32 px-4 py-3 font-normal md:text-base" maxLength={3000} onChange={(event) => setDescription(event.target.value)} value={description} /></label>
+                <p className="rounded-xl bg-[#e4eeeb] p-4 text-sm text-[#455e60]">All event times use <strong className="text-[#102c34]">{MINISTRY_TIMEZONE_LABEL}</strong>.</p>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <label className="text-sm font-bold">Start date<Input className="mt-2 h-12 px-4 text-base" onChange={(event) => setStartDate(event.target.value)} type="date" value={startDate} /></label>
-                  <label className="text-sm font-bold">Start time<Input className="mt-2 h-12 px-4 text-base" onChange={(event) => setStartTime(event.target.value)} type="time" value={startTime} /></label>
-                  <label className="text-sm font-bold">End date<Input className="mt-2 h-12 px-4 text-base" onChange={(event) => setEndDate(event.target.value)} type="date" value={endDate} /></label>
-                  <label className="text-sm font-bold">End time<Input className="mt-2 h-12 px-4 text-base" onChange={(event) => setEndTime(event.target.value)} type="time" value={endTime} /></label>
-                  <label className="text-sm font-bold">Location type<select className="mt-2 h-12 w-full rounded-lg border border-input bg-white px-4 text-base" onChange={(event) => setLocationType(event.target.value as EventLocationType)} value={locationType}><option value="online">Online</option><option value="in-person">In person</option><option value="hybrid">Hybrid</option></select></label>
+                  <label className="text-base font-semibold">Start date<Input className="mt-2 h-12 rounded-xl px-3 font-normal md:text-base" onChange={(event) => setStartDate(event.target.value)} type="date" value={startDate} /></label>
+                  <label className="text-base font-semibold">Start time<Input className="mt-2 h-12 rounded-xl px-3 font-normal md:text-base" onChange={(event) => setStartTime(event.target.value)} type="time" value={startTime} /></label>
+                  <label className="text-base font-semibold">End date<Input className="mt-2 h-12 rounded-xl px-3 font-normal md:text-base" onChange={(event) => setEndDate(event.target.value)} type="date" value={endDate} /></label>
+                  <label className="text-base font-semibold">End time<Input className="mt-2 h-12 rounded-xl px-3 font-normal md:text-base" onChange={(event) => setEndTime(event.target.value)} type="time" value={endTime} /></label>
+                  <label className="text-base font-semibold">Location type<select className="mt-2 h-12 w-full rounded-xl border border-input bg-white px-3 text-base font-normal" onChange={(event) => setLocationType(event.target.value as EventLocationType)} value={locationType}><option value="online">Online</option><option value="in-person">In person</option><option value="hybrid">Hybrid</option></select></label>
                 </div>
-                <label className="block text-sm font-bold">Location name or address<Input className="mt-2 h-12 px-4 text-base" maxLength={200} onChange={(event) => setLocationLabel(event.target.value)} value={locationLabel} /></label>
-                {(locationType === "online" || locationType === "hybrid") && <label className="block text-sm font-bold">Google Meet link<Input className="mt-2 h-12 px-4 text-base" onChange={(event) => setMeetUrl(event.target.value)} placeholder="https://meet.google.com/..." type="url" value={meetUrl} /></label>}
-                <label className="block text-sm font-bold">Registration link (optional)<Input className="mt-2 h-12 px-4 text-base" onChange={(event) => setRegistrationUrl(event.target.value)} type="url" value={registrationUrl} /></label>
-                {preview && <p className="rounded-xl bg-[#f0f4f8] p-4 text-sm text-[#4a6580]">Preview: {new Intl.DateTimeFormat("en-US", { timeZone: MINISTRY_TIMEZONE, dateStyle: "full", timeStyle: "short" }).format(new Date(preview.startsAt))} ({MINISTRY_TIMEZONE_LABEL}) · {status}</p>}
-                {error && <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700" aria-live="polite">{error}{error.includes("Reload") && <Button className="mt-3 block" onClick={() => void load()} variant="outline">Reload latest</Button>}</div>}
+                <label className="block text-base font-semibold">Location name or address<Input className="mt-2 h-12 rounded-xl px-3 font-normal md:text-base" maxLength={200} onChange={(event) => setLocationLabel(event.target.value)} value={locationLabel} /></label>
+                {(locationType === "online" || locationType === "hybrid") && <label className="block text-base font-semibold">Google Meet link<Input className="mt-2 h-12 rounded-xl px-3 font-normal md:text-base" onChange={(event) => setMeetUrl(event.target.value)} placeholder="https://meet.google.com/..." type="url" value={meetUrl} /></label>}
+                <label className="block text-base font-semibold">Registration link (optional)<Input className="mt-2 h-12 rounded-xl px-3 font-normal md:text-base" onChange={(event) => setRegistrationUrl(event.target.value)} type="url" value={registrationUrl} /></label>
+                {preview && <p className="rounded-xl bg-[#e4eeeb] p-4 text-sm text-[#455e60]">{new Intl.DateTimeFormat("en-US", { timeZone: MINISTRY_TIMEZONE, dateStyle: "full", timeStyle: "short" }).format(new Date(preview.startsAt))} ({MINISTRY_TIMEZONE_LABEL}) · {status}</p>}
+                {error && <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700" aria-live="polite">{error}{error.includes("Reload") && <Button className="mt-3 block min-h-11 rounded-full px-4" onClick={() => void load()} variant="outline">Reload latest</Button>}</div>}
                 {success && <p className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-700" role="status">{success}</p>}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  <Button className="min-h-12" disabled={saving} onClick={() => void save("draft")} variant="outline"><Save className="size-4" /> Save draft</Button>
-                  <Button className="min-h-12 bg-[#1a6fb5] text-white" disabled={saving} onClick={() => void save("published")}>Publish</Button>
-                  <Button className="min-h-12 text-amber-800" disabled={saving || !selectedId} onClick={() => void save("cancelled")} variant="outline">Cancel event</Button>
-                  <Button className="min-h-12 text-red-700" disabled={saving || !selectedId} onClick={() => void remove()} variant="outline"><Trash2 className="size-4" /> Delete mistake</Button>
+                  <Button className="min-h-13 rounded-full px-4" disabled={saving} onClick={() => void save("draft")} variant="outline"><Save className="size-4" /> Save draft</Button>
+                  <Button className="tide-button text-base" disabled={saving} onClick={() => void save("published")}>Publish</Button>
+                  <Button className="min-h-13 rounded-full text-amber-800" disabled={saving || !selectedId} onClick={() => void save("cancelled")} variant="outline">Cancel event</Button>
+                  <Button className="min-h-13 rounded-full text-red-700" disabled={saving || !selectedId} onClick={() => void remove()} variant="outline"><Trash2 className="size-4" /> Delete mistake</Button>
                 </div>
               </div>
             </section>
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }

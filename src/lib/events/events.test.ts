@@ -68,6 +68,23 @@ describe("events domain", () => {
     expect(() => parseMinistryEventInput({ ...input, locationType: "in-person", locationLabel: "", meetUrl: "" })).toThrow(/require a location/);
   });
 
+  it("keeps meeting links out of registration fields and existing public calendars", () => {
+    for (const registrationUrl of [input.meetUrl, "https://MEET.google.com./abc-defg-hij"]) {
+      expect(() => parseMinistryEventInput({ ...input, registrationUrl })).toThrow(/Google Meet/);
+      const event = stored({ registrationUrl });
+      const store = { schemaVersion: 1 as const, revision: 0, events: [event], updatedAt: NOW.toISOString() };
+      expect(serializePublicEvents(store, NOW)[0]).not.toHaveProperty("registrationUrl");
+      const alternate = "https://meet.google.com/xyz-abcd-uvw";
+      store.events = [stored({ registrationUrl: alternate, meetUrl: "" })];
+      expect(serializePublicEvents(store, NOW)[0]).not.toHaveProperty("joinUrl");
+      expect(serializePublicEvents(store, new Date(input.startsAt))[0].joinUrl).toBe(alternate);
+      store.events = [stored({ registrationUrl: alternate })];
+      expect(serializePublicEvents(store, new Date(input.startsAt))[0].joinUrl).toBe(input.meetUrl);
+      expect(eventCalendar(event, NOW)).not.toContain("meet.google.com");
+    }
+    expect(eventCalendar(stored(), NOW)).toContain(`URL:${input.registrationUrl}`);
+  });
+
   it("shows only published future events and hides Meet until the join window", () => {
     const draft = stored({ id: "draft", status: "draft" });
     const cancelled = stored({ id: "cancelled", status: "cancelled" });

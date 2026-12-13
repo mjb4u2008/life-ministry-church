@@ -1,0 +1,36 @@
+.reading {
+  background: linear-gradient(#e6efec, var(--bg));
+  text-align: center;
+  color: var(--text);
+}
+.layout {
+  width: var(--measure);
+  margin: auto;
+  border-bottom: 1px solid var(--edge);
+  padding-block: clamp(38px, 4vw, 64px) clamp(26px, 3vw, 52px);
+}
+.layout h2 { color: var(--primary); font: 600 1rem/1.5 var(--font-body); }
+.layout blockquote {
+  max-width: 48ch;
+  margin: 20px auto 16px;
+  text-wrap: balance;
+  font: 400 clamp(1.5rem, 2.35vw, 2.25rem)/1.22 var(--font-display);
+  letter-spacing: -.022em;
+}
+.reference { font-weight: 600; }
+.reading summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  min-height: 44px;
+  margin: auto;
+  width: fit-content;
+  font-size: .94rem;
+  color: var(--primary);
+}
+.reading summary::-webkit-details-marker { display: none; }
+.reading summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.reading details[open] svg { transform: rotate(180deg); }
+.reading details p { margin: 4px auto 12px; max-width: 60ch; text-wrap: pretty; color: #385659; line-height: 1.55; }

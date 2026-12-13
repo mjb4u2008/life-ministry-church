@@ -63,20 +63,25 @@ export function parsePublicCareSubmission(value: unknown): PublicCareSubmission 
   if (unknown.length) {
     throw new CareValidationError([`Unsupported submission fields: ${unknown.join(", ")}`]);
   }
-  const kind = input.kind === "visitor" ? "visitor" : input.kind === "prayer" ? "prayer" : null;
-  if (!kind) throw new CareValidationError(["Submission kind must be prayer or visitor"]);
-  const message = text(input.message ?? input.request, "Message", 4000, true);
-  const name = text(input.name, "Name", 120, kind === "visitor") || "Anonymous";
-  const isAnonymous = kind === "prayer" && booleanValue(input.isAnonymous, false);
+  const kind = input.kind;
+  if (kind !== "visitor" && kind !== "prayer" && kind !== "note") {
+    throw new CareValidationError(["Submission kind must be prayer, visitor or note"]);
+  }
+  const message = text(kind === "note" ? input.message : input.message ?? input.request, "Message", 4000, true);
+  const name = text(input.name, "Name", 120, kind === "visitor");
+  const isAnonymous = kind === "note" ? !name : kind === "prayer" && booleanValue(input.isAnonymous, false);
   const requestedVisibility = input.sharePublic === true ? "public" : "private";
   const visibility = kind === "prayer" ? requestedVisibility : "private";
   const urgency = "normal" as const;
   const contactPermission = booleanValue(input.contactPermission, false);
   const email = optionalEmail(input.email);
   const phone = optionalPhone(input.phone);
+  if (kind === "note" && (phone || input.preferredContact === "phone")) {
+    throw new CareValidationError(["Private notes only support email replies"]);
+  }
   const preferredContact = input.preferredContact === "phone"
     ? "phone"
-    : input.preferredContact === "email"
+    : input.preferredContact === "email" || (kind === "note" && contactPermission)
       ? "email"
       : undefined;
   if (!contactPermission && (email || phone || preferredContact)) {
@@ -95,7 +100,7 @@ export function parsePublicCareSubmission(value: unknown): PublicCareSubmission 
   }
   return {
     kind,
-    name,
+    name: name || "Anonymous",
     isAnonymous,
     message,
     visibility,
@@ -104,7 +109,7 @@ export function parsePublicCareSubmission(value: unknown): PublicCareSubmission 
     ...(email ? { email } : {}),
     ...(phone ? { phone } : {}),
     ...(preferredContact ? { preferredContact } : {}),
-    source: kind === "visitor" ? "welcome-form" : "prayer-form",
+    source: kind === "note" ? "note-form" : kind === "visitor" ? "welcome-form" : "prayer-form",
   };
 }
 

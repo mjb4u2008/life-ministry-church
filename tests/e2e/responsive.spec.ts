@@ -56,14 +56,14 @@ test("responsive: public and admin foundations hold at every required width", as
     expect(reducedSeconds).toBeLessThanOrEqual(0.001);
 
     await page.goto("/admin");
-    await expect(page.getByRole("heading", { name: "This Week" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "This Week", exact: true })).toBeVisible();
     const adminOverflow = await page.evaluate(() => Array.from(document.querySelectorAll("body *")).flatMap((element) => {
       const rect = element.getBoundingClientRect();
       return rect.right > window.innerWidth + 1 || rect.left < -1 ? [{ tag: element.tagName, className: element.getAttribute("class"), left: rect.left, right: rect.right }] : [];
     }).slice(0, 5));
     expect(adminOverflow, `admin overflow at ${width}px`).toEqual([]);
     const prepare = page
-      .getByRole("link", { name: /set up gathering|view or update/i })
+      .getByRole("link", { name: /add topic|edit topic|set up gathering/i })
       .first();
     const prepareBox = await prepare.boundingBox();
     expect(prepareBox?.height, `admin primary target at ${width}px`).toBeGreaterThanOrEqual(44);

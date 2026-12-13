@@ -4,8 +4,10 @@ import {
   GatheringRepository,
   GatheringRevisionConflictError,
   GatheringValidationError,
+  normalizeLegacyGatherings,
   parseGatheringPutCommand,
   serializePublicGatherings,
+  withWeeklySchedule,
 } from "@/lib/gatherings";
 
 function bearerToken(request: NextRequest): string | null {
@@ -23,17 +25,19 @@ function noStoreJson(body: unknown, init?: ResponseInit) {
 export async function GET(request: NextRequest) {
   try {
     const repository = new GatheringRepository();
-    const store = await repository.getEffectiveStore();
     const token = bearerToken(request);
-
     if (token) {
       if (!verifyToken(token)) {
         return noStoreJson({ error: "Unauthorized" }, { status: 401 });
       }
-      return noStoreJson(store);
+      return noStoreJson(await repository.getEffectiveStore());
     }
 
-    return noStoreJson(serializePublicGatherings(store));
+    const now = new Date();
+    const store = !process.env.KV_REST_API_URL && !process.env.KV_REST_API_TOKEN
+      ? normalizeLegacyGatherings(null, now)
+      : await repository.getEffectiveStore(now);
+    return noStoreJson(serializePublicGatherings(withWeeklySchedule(store, now), now));
   } catch (error) {
     console.error("Error fetching gatherings:", error);
     return noStoreJson(

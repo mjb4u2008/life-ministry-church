@@ -43,7 +43,7 @@ export function normalizeContact(contactType: ContactType, value: unknown) {
   }
   const digits = contact.replace(/\D/g, "");
   if (digits.length < 7 || digits.length > 15) throw new MessagingValidationError(["Enter a valid phone number"]);
-  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 10 && !contact.startsWith("+")) return `+1${digits}`;
   return `+${digits}`;
 }
 
@@ -124,23 +124,37 @@ export function parseSubscriberStore(value: unknown): SubscriberStoreV1 {
 export function normalizeLegacySubscribers(value: unknown, now = new Date()): SubscriberStoreV1 {
   if (value === null) return { schemaVersion: 1, revision: 0, subscribers: [], updatedAt: now.toISOString() };
   if (!Array.isArray(value)) throw new MessagingValidationError(["Legacy subscriber data is invalid"]);
-  const normalized = value.map((item) => {
-    if (!item || typeof item !== "object" || Array.isArray(item)) throw new MessagingValidationError(["Legacy subscriber is invalid"]);
+  const byContact = new Map<string, Subscriber>();
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     const input = item as Record<string, unknown>;
     const contactType = input.contactType;
-    if (contactType !== "email" && contactType !== "phone") throw new MessagingValidationError(["Legacy contact type is invalid"]);
-    const createdAt = iso(input.timestamp) ? input.timestamp as string : now.toISOString();
-    return parseSubscriber({
-      id: typeof input.id === "string" && input.id.trim() ? input.id : crypto.randomUUID(),
-      name: input.name,
-      contactType,
-      contact: input.contact,
-      createdAt,
-      consent: { recordedAt: createdAt, source: "legacy", version: "legacy-import" },
-      suppressedAt: null,
-      suppressionReason: null,
-    });
-  });
-  const subscribers = [...new Map(normalized.map((subscriber) => [`${subscriber.contactType}:${subscriber.contact}`, subscriber])).values()];
+    if (contactType !== "email" && contactType !== "phone") continue;
+    try {
+      const contact = normalizeContact(contactType, input.contact);
+      const key = `${contactType}:${contact}`;
+      // Persist even an incomplete opt-out so a later signup cannot erase it.
+      if (byContact.get(key)?.suppressedAt) continue;
+      const suppressed = input.suppressedAt != null || input.suppressionReason != null;
+      const reason = input.suppressionReason;
+      const createdAt = iso(input.timestamp) ? input.timestamp as string : now.toISOString();
+      byContact.set(key, parseSubscriber({
+        id: typeof input.id === "string" && input.id.trim() && input.id.trim().length <= 100
+          ? input.id : crypto.randomUUID(),
+        name: suppressed && (typeof input.name !== "string" || !input.name.trim() || input.name.trim().length > 100)
+          ? "Unsubscribed" : input.name,
+        contactType,
+        contact,
+        createdAt,
+        consent: { recordedAt: createdAt, source: "legacy", version: "legacy-import" },
+        suppressedAt: !suppressed ? null : iso(input.suppressedAt) ? input.suppressedAt : now.toISOString(),
+        suppressionReason: !suppressed ? null : reason === "provider" || reason === "admin" ? reason : "unsubscribe",
+      }));
+    } catch (error) {
+      // Invalid legacy rows remain in the original backup.
+      if (!(error instanceof MessagingValidationError)) throw error;
+    }
+  }
+  const subscribers = [...byContact.values()];
   return { schemaVersion: 1, revision: 0, subscribers, updatedAt: now.toISOString() };
 }

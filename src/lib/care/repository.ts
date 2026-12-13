@@ -1,6 +1,7 @@
+import { compareAndSetRevision } from "../revision-storage";
 import { kv } from "@vercel/kv";
 import { normalizeLegacyCare } from "./legacy";
-import { parseCareStore } from "./schema";
+import { CareValidationError, parseCareStore } from "./schema";
 import type { CareAdminUpdates, CareRecord, CareStoreV1, PublicCareSubmission } from "./types";
 
 export const CARE_KEY = "care:v1";
@@ -23,23 +24,7 @@ export class CareRevisionConflictError extends Error {
 const vercelStorage: CareStorage = {
   get: <T>(key: string) => kv.get<T>(key),
   set: <T>(key: string, value: T) => kv.set(key, value),
-  compareAndSet: async <T>(key: string, expectedRevision: number, value: T) => {
-    const result = await kv.eval<[string, string], number>(
-      `
-        local current = redis.call("GET", KEYS[1])
-        if current then
-          local decoded = cjson.decode(current)
-          local actual = tonumber(decoded.revision)
-          if actual ~= tonumber(ARGV[1]) then return actual end
-        elseif tonumber(ARGV[1]) ~= 0 then return -1 end
-        redis.call("SET", KEYS[1], ARGV[2])
-        return tonumber(ARGV[1]) + 1
-      `,
-      [key],
-      [String(expectedRevision), JSON.stringify(value)],
-    );
-    return { saved: result === expectedRevision + 1, actualRevision: result };
-  },
+  compareAndSet: compareAndSetRevision,
 };
 
 export class CareRepository {
@@ -72,6 +57,9 @@ export class CareRepository {
     return this.saveChange(expectedRevision, now, (current) => {
       const existing = current.records.find((record) => record.id === id);
       if (!existing) throw new CareRecordNotFoundError(id);
+      if (existing.kind === "note" && (updates.visibility === "public" || updates.moderationStatus === "approved")) {
+        throw new CareValidationError(["Private notes cannot be published"]);
+      }
       if (existing.kind === "visitor" && updates.visibility === "public") {
         throw new Error("Visitor records cannot be public");
       }

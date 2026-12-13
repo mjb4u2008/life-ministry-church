@@ -12,10 +12,10 @@ test("messaging: homepage signup requires explicit versioned-consent input", asy
     await route.fulfill({ contentType: "application/json", status: 201, json: { id: "subscriber-1" } });
   });
   const response = await page.goto("/");
-  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "We’ll let you know before church begins." }) });
+  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Stay in touch with L.I.F.E." }) });
   await section.getByLabel("Name").fill("Alex");
   await section.getByLabel("Email", { exact: true }).fill("alex@example.com");
-  const submit = section.getByRole("button", { name: "Remind Me" });
+  const submit = section.getByRole("button", { name: "Sign me up" });
   await expect(submit).toBeDisabled();
   expect(submitted).toBeNull();
   await section.getByRole("checkbox", { name: /agree to receive email reminders/i }).check();

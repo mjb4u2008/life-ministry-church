@@ -1,62 +1,37 @@
-import Image from "next/image";
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { MinistryMark } from "./MinistryMark";
+import { usePublicEvents } from "./PublicEvents";
 
-const ministryLinks = [
-  { href: "/watch", label: "Join or watch" },
-  { href: "/welcome", label: "I’m new" },
-  { href: "/community", label: "Prayer & care" },
-  { href: "/events", label: "Events" },
-];
-
-const learnLinks = [
-  { href: "/#heart", label: "What L.I.F.E. means" },
-  { href: "/#pastor", label: "Meet Pastor Mike" },
-  { href: "/ask", label: "Ask The Word" },
-  { href: "/give", label: "Give" },
-];
-
-export function Footer() {
+export function Footer({ year }: { year: number }) {
+  const { events } = usePublicEvents();
+  if (usePathname().startsWith("/admin")) return null;
   return (
-    <footer className="life-modernist border-t-2 border-[#201e1d] bg-[#f3f2f2] text-[#201e1d] [font-family:var(--font-archivo)]">
-      <div className="mx-auto max-w-[1200px] px-5 py-12 sm:px-6 sm:py-16 lg:px-[clamp(2rem,5vw,4.5rem)]">
-        <div className="grid border-y-2 border-[#201e1d] md:grid-cols-[1.4fr_0.8fr_0.8fr]">
-          <div className="py-9 md:border-r-2 md:border-[#201e1d] md:py-12 md:pr-10">
-            <Link className="inline-flex items-center gap-3" href="/">
-              <Image alt="L.I.F.E. Ministry" className="border-2 border-[#201e1d] bg-white" height={52} src="/logo-water-cross.png" width={52} />
-              <span className="text-2xl font-extrabold uppercase tracking-[-0.04em]">L.I.F.E. Ministry</span>
-            </Link>
-            <p className="mt-6 max-w-lg text-base leading-7 text-[#201e1d]/75">
-              Lord Is Forever Emmanuel. An online church family gathering every
-              Wednesday and Sunday for Scripture, prayer, and real connection.
-            </p>
+    <footer className="bg-[#102c34] py-14 text-white">
+      <div className="tide-wrap">
+        <div className="grid grid-cols-2 gap-7 sm:grid-cols-[2fr_1fr_1fr]">
+          <div className="col-span-2 sm:col-span-1">
+            <Link href="/"><MinistryMark /></Link>
+            <p className="mt-4 text-white/75">Lord Is Forever Emmanuel</p>
           </div>
-
-          <div className="border-t-2 border-[#201e1d] py-9 md:border-t-0 md:border-r-2 md:px-8 md:py-12">
-            <h2 className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#146fa3]">Join us</h2>
-            <ul className="mt-4">
-              {ministryLinks.map((link) => (
-                <li className="border-b border-[#201e1d]/35" key={link.href}>
-                  <Link className="inline-flex min-h-11 items-center font-semibold text-[#201e1d]/75 transition-colors hover:text-[#146fa3]" href={link.href}>{link.label}</Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="border-t-2 border-[#201e1d] py-9 md:border-t-0 md:pl-8 md:py-12">
-            <h2 className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#146fa3]">Learn more</h2>
-            <ul className="mt-4">
-              {learnLinks.map((link) => (
-                <li className="border-b border-[#201e1d]/35" key={link.href}>
-                  <Link className="inline-flex min-h-11 items-center font-semibold text-[#201e1d]/75 transition-colors hover:text-[#146fa3]" href={link.href}>{link.label}</Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <nav aria-label="Gather" className="grid gap-4">
+            <Link href="/watch">Join or watch</Link>
+            <Link href="/welcome">I’m new</Link>
+            <Link href="/#pastor">Meet Pastor Mike</Link>
+            {events.length > 0 && <Link href="/events">Events</Link>}
+          </nav>
+          <nav aria-label="Connect" className="grid gap-4">
+            <Link href="/community">Prayer &amp; care</Link>
+            <Link href="/testimonies">Testimonies</Link>
+            <Link href="/ask">Ask the Word</Link>
+            <Link href="/give">Give</Link>
+          </nav>
         </div>
-
-        <div className="flex flex-col gap-3 pt-6 text-sm font-semibold text-[#201e1d]/65 sm:flex-row sm:items-center sm:justify-between">
-          <p>© {new Date().getFullYear()} L.I.F.E. Ministry</p>
-          <p>Gathering online from Georgia · Times shown in Eastern Time</p>
+        <div className="mt-12 flex flex-wrap justify-between gap-3 border-t border-white/20 pt-6 text-sm text-white/70">
+          <span>© {year} L.I.F.E. Ministry</span>
+          <Link href="/admin">Ministry admin</Link>
         </div>
       </div>
     </footer>

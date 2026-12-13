@@ -16,7 +16,7 @@ function contentSecurityPolicy(nonce: string) {
     "base-uri 'self'",
     "object-src 'none'",
     "form-action 'self'",
-    "frame-src 'self' https://www.zeffy.com https://www.tiktok.com",
+    "frame-src 'self' https://www.zeffy.com https://www.tiktok.com https://www.youtube-nocookie.com",
     "frame-ancestors 'self'",
   ].join("; ");
 }

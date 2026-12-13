@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function TestimoniesPage() {
-  redirect("/community");
+  redirect("/community?tab=testimonies");
 }

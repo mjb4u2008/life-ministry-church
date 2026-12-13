@@ -123,6 +123,36 @@ describe("pastoral care domain", () => {
       .rejects.toThrow("Visitor records cannot be public");
   });
 
+  it("accepts a private note with only a message and no follow-up", () => {
+    const note = parsePublicCareSubmission({ kind: "note", message: " A quiet thank you. " });
+    expect(note).toEqual({
+      kind: "note",
+      name: "Anonymous",
+      isAnonymous: true,
+      message: "A quiet thank you.",
+      visibility: "private",
+      urgency: "normal",
+      contactPermission: false,
+      source: "note-form",
+    });
+  });
+
+  it("requires the note itself and explicit permission for an email reply", () => {
+    const note = { kind: "note", name: "Pat", message: "Can we talk?" };
+    for (const change of [
+      { message: " " },
+      { message: "a".repeat(4001) },
+      { email: "pat@example.com" },
+      { contactPermission: true },
+      { contactPermission: true, email: "invalid" },
+      { contactPermission: true, phone: "212-555-0123" },
+    ]) {
+      expect(() => parsePublicCareSubmission({ ...note, ...change })).toThrow(CareValidationError);
+    }
+    expect(parsePublicCareSubmission({ ...note, contactPermission: true, email: "pat@example.com" }))
+      .toMatchObject({ ...note, preferredContact: "email", email: "pat@example.com", isAnonymous: false });
+  });
+
   it("rejects contact details without permission and internal field injection", () => {
     expect(() => prayer({ email: "private@example.com" })).toThrow(CareValidationError);
     expect(() => prayer({ urgency: "urgent" })).toThrow(/Unsupported submission fields/);

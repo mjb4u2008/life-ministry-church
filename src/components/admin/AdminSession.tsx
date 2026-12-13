@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { adminTokenExpiresAt } from "@/lib/admin-token-client";
 
@@ -96,52 +95,71 @@ export function AdminSession({
     };
   }, [logout, token]);
 
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f0f4f8] pt-20">
-        <LoaderCircle className="size-8 animate-spin text-[#1a6fb5]" aria-label="Loading admin" />
-      </div>
-    );
+  if (loading) return <LoadingAdmin />;
+  if (!token) {
+    return <AdminLogin error={error} password={password} setPassword={setPassword} submitting={submitting} login={login} />;
   }
 
-  if (!token) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f0f4f8] px-4 py-24">
-        <Card className="w-full max-w-sm border-0 shadow-md">
-          <CardContent className="p-7 text-center sm:p-8">
-            <Image
-              alt="L.I.F.E. Ministry"
-              className="mx-auto rounded-xl"
-              height={56}
-              src="/logo-water-cross.png"
-              width={56}
-            />
-            <h1 className="mt-4 font-display text-3xl font-bold text-[#0a1a2f]">Ministry Admin</h1>
-            <p className="mt-2 font-body text-sm text-[#4a6580]">Prepare this week’s gatherings.</p>
-            <form className="mt-6 space-y-4" onSubmit={login}>
+  return children({ token, logout });
+}
+
+export function LoadingAdmin() {
+  return (
+    <div className="tide-page flex items-center justify-center pt-20">
+      <LoaderCircle className="size-8 animate-spin text-[#13585b]" aria-label="Loading admin" />
+    </div>
+  );
+}
+
+export function AdminLogin({
+  login,
+  password,
+  setPassword,
+  submitting,
+  error,
+}: {
+  login: (event: React.FormEvent) => void;
+  password: string;
+  setPassword: (value: string) => void;
+  submitting: boolean;
+  error: string;
+}) {
+  return (
+    <div className="tide-page relative isolate flex items-center bg-[#102c34] px-5 pt-28 pb-12">
+      <Image
+        src="/images/wednesday.webp"
+        alt=""
+        fill
+        sizes="(max-aspect-ratio: 3/2) 165vh, 100vw"
+        className="-z-10 object-cover object-[72%_center]"
+      />
+      <div className="mx-auto w-full max-w-6xl">
+        <section className="mx-auto max-w-md rounded-3xl bg-white p-6 sm:p-10 md:ml-0">
+          <h1 className="font-display text-[clamp(1.875rem,9vw,3rem)] font-normal tracking-tight">Ministry Admin</h1>
+          <p className="mt-2 text-[#455e60]">Sign in to prepare this week’s gatherings.</p>
+          <form className="mt-8 space-y-5" onSubmit={login}>
+            <label className="block font-semibold">
+              Admin password
               <Input
-                aria-label="Admin password"
                 autoComplete="current-password"
-                className="h-12 px-4 text-base"
+                className="mt-2 h-13 rounded-xl border-[#b0c7c2] px-4 text-base font-normal md:text-base"
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="Password"
                 type="password"
                 value={password}
               />
-              {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-              <Button
-                className="min-h-12 w-full bg-[#1a6fb5] font-body font-bold text-white hover:bg-[#155d99]"
-                disabled={!password || submitting}
-                type="submit"
-              >
-                {submitting ? "Signing in…" : "Sign in"}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+            </label>
+            {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{error}</p>}
+            <Button
+              className="tide-button w-full"
+              disabled={!password || submitting}
+              type="submit"
+            >
+              {submitting ? "Signing in…" : "Sign in"}
+            </Button>
+          </form>
+        </section>
       </div>
-    );
-  }
-
-  return children({ token, logout });
+    </div>
+  );
 }

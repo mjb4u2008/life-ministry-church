@@ -1,13 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePublicEvents } from "@/components/PublicEvents";
 import Link from "next/link";
-import { Calendar, CalendarPlus, Clock, ExternalLink, LoaderCircle, MapPin, Video } from "lucide-react";
-import type { PublicGatheringOccurrence } from "@/lib/gatherings";
+import { CalendarPlus, Clock, ExternalLink, LoaderCircle, MapPin, Video } from "lucide-react";
+import type { PublicGatheringsResponse } from "@/lib/gatherings";
 import type { PublicMinistryEvent } from "@/lib/events";
-import { Button } from "@/components/ui/button";
-
-type GatheringView = PublicGatheringOccurrence & { timezone: string };
+import { useGatherings } from "@/components/gatherings/useGatherings";
 
 function eventTime(startsAt: string, timezone: string) {
   return new Intl.DateTimeFormat("en-US", {
@@ -24,87 +22,108 @@ function eventTime(startsAt: string, timezone: string) {
 
 function EventCard({ event }: { event: PublicMinistryEvent }) {
   return (
-    <article className="rounded-2xl border border-[#dce8f2] bg-white p-6 shadow-sm sm:p-7">
-      <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#1a6fb5]">Special event</p>
-      <h2 className="mt-3 font-display text-3xl font-bold text-[#0a1a2f]">{event.title}</h2>
-      <div className="mt-4 space-y-2 text-sm text-[#4a6580]">
-        <p className="flex items-start gap-2"><Clock className="mt-0.5 size-4 shrink-0 text-[#1a6fb5]" /> {eventTime(event.startsAt, event.timezone)}</p>
-        <p className="flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-[#1a6fb5]" /> {event.locationLabel || (event.locationType === "online" ? "Online" : "Location shared by the ministry")}</p>
+    <article className="rounded-3xl border border-[#d6e3df] bg-white p-5 [overflow-wrap:anywhere] sm:p-8">
+      <h3 className="font-display text-3xl font-normal tracking-tight">{event.title}</h3>
+      <div className="mt-4 space-y-2 text-sm text-[#455e60]">
+        <p className="flex items-start gap-2">
+          <Clock className="mt-0.5 size-4 shrink-0 text-[#13585b]" />
+          <time dateTime={event.startsAt}>{eventTime(event.startsAt, event.timezone)}</time>
+        </p>
+        <p className="flex items-start gap-2">
+          <MapPin className="mt-0.5 size-4 shrink-0 text-[#13585b]" />
+          {event.locationLabel || (event.locationType === "online" ? "Online" : "Location shared by the ministry")}
+        </p>
       </div>
-      <p className="mt-5 whitespace-pre-wrap font-body leading-relaxed text-[#4a6580]">{event.description}</p>
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        {event.registrationUrl && <Button className="min-h-12 bg-[#1a6fb5] text-white" render={<a href={event.registrationUrl} rel="noopener noreferrer" target="_blank" />}>Register <ExternalLink className="size-4" /></Button>}
-        {event.joinUrl && <Button className="min-h-12 bg-emerald-700 text-white" render={<a href={event.joinUrl} rel="noopener noreferrer" target="_blank" />}>Join online <Video className="size-4" /></Button>}
-        <Button className="min-h-12" render={<a href={`/api/events/${encodeURIComponent(event.id)}/calendar`} />} variant="outline"><CalendarPlus className="size-4" /> Add to calendar</Button>
+      <p className="mt-5 whitespace-pre-wrap leading-relaxed text-[#455e60]">{event.description}</p>
+      <div className="mt-6 flex flex-wrap gap-4">
+        {event.registrationUrl && (
+          <a className="tide-button" href={event.registrationUrl} rel="noopener noreferrer" target="_blank">
+            Register <ExternalLink className="size-4" />
+          </a>
+        )}
+        {event.joinUrl && (
+          <a className="tide-button" data-pause-music href={event.joinUrl} rel="noopener noreferrer" target="_blank">
+            Join online <Video className="size-4" />
+          </a>
+        )}
+        <a className="inline-flex min-h-12 items-center gap-2 font-semibold text-[#13585b] hover:underline" href={`/api/events/${encodeURIComponent(event.id)}/calendar`}>
+          <CalendarPlus className="size-4" /> Add to calendar
+        </a>
       </div>
     </article>
   );
 }
 
-function GatheringCard({ gathering }: { gathering: GatheringView }) {
+function WeeklySchedule({ data }: { data: PublicGatheringsResponse }) {
+  const { featured, upcoming, series } = data;
+  const gatherings = featured && featured.status !== "completed"
+    ? [featured, ...upcoming.filter((item) => item.id !== featured.id)]
+    : upcoming;
+
+  if (!gatherings.length) return <p>No upcoming gathering has been published yet. Check back soon.</p>;
+
   return (
-    <article className="rounded-2xl border border-[#c9dce9] bg-[#f7fbfe] p-5 sm:p-6">
-      <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#1a6fb5]">Weekly gathering</p>
-      <h3 className="mt-2 font-display text-2xl font-bold text-[#0a1a2f]">{gathering.title}</h3>
-      <p className="mt-3 flex items-start gap-2 text-sm text-[#4a6580]"><Clock className="mt-0.5 size-4 shrink-0 text-[#1a6fb5]" /> {eventTime(gathering.startsAt, gathering.timezone)}</p>
-      {gathering.description && <p className="mt-4 font-body text-sm leading-relaxed text-[#4a6580]">{gathering.description}</p>}
-      <Button className="mt-5 min-h-11" render={<Link href="/watch" />} variant="outline">Gathering details</Button>
-    </article>
+    <div className="divide-y divide-[#d6e3df] border-y border-[#d6e3df]">
+      {gatherings.map((gathering) => {
+        const session = series.find((item) => item.id === gathering.seriesId);
+        const timezone = session?.schedule?.timezone ?? "America/New_York";
+        const href = session?.kind === "sunday" || session?.kind === "wednesday"
+          ? `/watch?session=${session.kind}&date=${gathering.localDate}`
+          : "/watch";
+        return (
+          <article className="grid items-center gap-5 py-8 [overflow-wrap:anywhere] md:grid-cols-[1fr_auto] md:gap-12" key={gathering.id}>
+            <div>
+              <time className="font-medium text-[#13585b]" dateTime={gathering.startsAt}>
+                {eventTime(gathering.startsAt, timezone)}
+              </time>
+              <h3 className="mt-3 font-display text-3xl font-normal tracking-tight sm:text-4xl">{gathering.title || session?.name}</h3>
+              {gathering.description && <p className="mt-2 max-w-2xl text-[#455e60]">{gathering.description}</p>}
+            </div>
+            <Link className="tide-button justify-self-start" href={href}>Gathering details</Link>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function LoadError({ message, retry }: { message: string; retry: () => void }) {
+  return (
+    <div role="alert">
+      <p>{message}</p>
+      <button className="tide-button mt-4" type="button" onClick={retry}>Try again</button>
+    </div>
   );
 }
 
 export default function EventsPage() {
-  const [events, setEvents] = useState<PublicMinistryEvent[]>([]);
-  const [gatherings, setGatherings] = useState<GatheringView[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    setLoading(true); setError("");
-    try {
-      const [eventResponse, gatheringResponse] = await Promise.all([
-        fetch("/api/events", { cache: "no-store" }),
-        fetch("/api/gatherings", { cache: "no-store" }),
-      ]);
-      if (!eventResponse.ok || !gatheringResponse.ok) throw new Error("Unable to load events");
-      const eventPayload = await eventResponse.json();
-      const gatheringPayload = await gatheringResponse.json();
-      setEvents(eventPayload.events ?? []);
-      const candidates: PublicGatheringOccurrence[] = [
-        ...(gatheringPayload.featured && Date.parse(gatheringPayload.featured.startsAt) > Date.now() ? [gatheringPayload.featured] : []),
-        ...(gatheringPayload.upcoming ?? []),
-      ];
-      const seriesTimezones = new Map<string, string>((gatheringPayload.series ?? []).map((series: { id: string; schedule?: { timezone?: string } | null }) => [series.id, series.schedule?.timezone ?? "UTC"]));
-      setGatherings([...new Map(candidates.map((item) => [item.id, { ...item, timezone: seriesTimezones.get(item.seriesId) ?? "UTC" }])).values()].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)));
-    } catch { setError("Events couldn’t load right now. Please try again."); }
-    finally { setLoading(false); }
-  }, []);
-  useEffect(() => { const timer = window.setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load]);
-  const sortedEvents = useMemo(() => [...events].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)), [events]);
+  const gatherings = useGatherings();
+  const { events, loading, error, retry } = usePublicEvents();
 
   return (
-    <main className="min-h-screen bg-[#fafcff] pb-24 pt-20">
-      <section className="bg-[#0a1a2f] px-4 py-20 text-center text-white sm:py-28">
-        <Calendar className="mx-auto size-9 text-[#00d4ff]" />
-        <h1 className="mt-5 font-display text-5xl font-black sm:text-7xl">Events & Gatherings</h1>
-        <p className="mx-auto mt-5 max-w-2xl font-body text-lg text-white/70">Real dates from the ministry calendar—special events plus our Wednesday and Sunday gatherings.</p>
-      </section>
-      <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6 sm:py-20">
-        {loading ? <div className="flex min-h-72 items-center justify-center"><LoaderCircle className="size-9 animate-spin text-[#1a6fb5]" aria-label="Loading events" /></div>
-          : error ? <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center text-red-800"><p>{error}</p><Button className="mt-5 min-h-11" onClick={() => void load()} variant="outline">Try again</Button></div>
-          : <>
-            <section>
-              <h2 className="font-display text-3xl font-bold text-[#0a1a2f]">Special events</h2>
-              {sortedEvents.length ? <div className="mt-6 space-y-5">{sortedEvents.map((event) => <EventCard event={event} key={event.id} />)}</div>
-                : <div className="mt-6 rounded-2xl border border-[#dce8f2] bg-white p-8 text-center"><Calendar className="mx-auto size-9 text-[#1a6fb5]" /><h3 className="mt-4 font-display text-2xl font-bold text-[#0a1a2f]">No special events are scheduled right now.</h3>{gatherings.length > 0 && <p className="mt-2 text-[#4a6580]">You can still join one of the published weekly gatherings below.</p>}</div>}
-            </section>
-            <section className="mt-14">
-              <h2 className="font-display text-3xl font-bold text-[#0a1a2f]">Weekly gatherings</h2>
-              {gatherings.length ? <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">{gatherings.map((gathering) => <GatheringCard gathering={gathering} key={gathering.id} />)}</div>
-                : <div className="mt-6 rounded-2xl bg-[#f0f4f8] p-6 text-[#4a6580]">No upcoming gathering has been published yet. Check back soon.</div>}
-            </section>
-          </>}
+    <div className="tide-page">
+      <header className="tide-intro">
+        <h1>Events &amp; gatherings</h1>
+        <p>Join us online on Sunday mornings and Wednesday evenings, or find a special event on the ministry calendar.</p>
+      </header>
+      <div className="tide-wrap space-y-16 py-14 lg:py-20">
+        <section>
+          <h2 className="mb-6 font-display text-4xl font-normal tracking-tight md:text-5xl">Weekly gatherings</h2>
+          {gatherings.data ? <WeeklySchedule data={gatherings.data} />
+            : gatherings.error ? <LoadError message={gatherings.error} retry={gatherings.retry} />
+            : <LoaderCircle className="size-7 animate-spin text-[#13585b]" aria-label="Loading gatherings" />}
+        </section>
+        <section>
+          <h2 className="mb-6 font-display text-4xl font-normal tracking-tight md:text-5xl">Special events</h2>
+          {loading ? <LoaderCircle className="size-7 animate-spin text-[#13585b]" aria-label="Loading events" />
+            : error ? <LoadError message={error} retry={retry} />
+            : events.length ? (
+              <div className="grid gap-5 lg:grid-cols-2">
+                {events.map((event) => <EventCard event={event} key={event.id} />)}
+              </div>
+            ) : <p className="text-[#455e60]">No special events are scheduled right now.</p>}
+        </section>
       </div>
-    </main>
+    </div>
   );
 }

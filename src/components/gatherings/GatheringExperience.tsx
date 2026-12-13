@@ -1,175 +1,95 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { AlertCircle, CalendarDays, LoaderCircle } from "lucide-react";
-import type {
-  PublicGatheringOccurrence,
-  PublicGatheringSeries,
-} from "@/lib/gatherings";
+import { useState } from "react";
+import { CalendarDays, Moon, Sun } from "lucide-react";
+import type { PublicGatheringsResponse } from "@/lib/gatherings";
 import { GatheringCard } from "./GatheringCard";
 import { GatheringHero } from "./GatheringHero";
 import { useGatherings } from "./useGatherings";
+import { MessageArchive } from "./MessageArchive";
 
-function seriesFor(
-  series: PublicGatheringSeries[],
-  occurrence: PublicGatheringOccurrence,
-) {
-  return series.find((item) => item.id === occurrence.seriesId);
+interface Props {
+  mode: "home" | "watch";
+  initialSession?: string;
+  initialDate?: string;
 }
 
-export function GatheringExperience({ mode }: { mode: "home" | "watch" }) {
+function Schedule({ data, mode, initialSession, initialDate }: Props & { data: PublicGatheringsResponse }) {
+  const featured = data.featured!;
+  const items = [featured, ...data.upcoming.filter((item) => item.id !== featured.id)].map((occurrence) => ({
+    occurrence, series: data.series.find((s) => s.id === occurrence.seriesId),
+  }));
+  // Bind a deliberate choice to this particular date, so it expires with the service.
+  const [choice, setChoice] = useState(() => initialSession && items.find(({ occurrence, series }) =>
+    series?.kind === initialSession && (!initialDate || occurrence.localDate === initialDate),
+  )?.occurrence.id);
+  const selected = items.find(({ occurrence }) => occurrence.id === choice) ?? items[0];
+  const { occurrence, series } = selected;
+  const order = ["sunday", "wednesday", "special"];
+  const choices = items.filter((item, index) => {
+    if (item.occurrence.seriesId === occurrence.seriesId) return item === selected;
+    return items.findIndex((other) => other.occurrence.seriesId === item.occurrence.seriesId) === index;
+  }).sort((a, b) => order.indexOf(a.series?.kind ?? "special") - order.indexOf(b.series?.kind ?? "special"));
+  const additional = items.filter((item) => !choices.includes(item));
+  const selector = choices.length > 1 && (
+    <div className="day-switch" role="group" aria-label="Choose a gathering" data-pair={choices.length === 2}
+      data-second={selected === choices[1]}>
+      {choices.map((item) => {
+        const kind = item.series?.kind;
+        const Icon = kind === "sunday" ? Sun : kind === "wednesday" ? Moon : CalendarDays;
+        const label = kind === "sunday" ? "Sunday" : kind === "wednesday" ? "Wednesday" : item.series?.name || "Special";
+        return (
+          <button type="button" aria-pressed={item === selected} key={item.occurrence.seriesId}
+            onClick={() => setChoice(item.occurrence.id)}>
+            <Icon aria-hidden="true" size={20} /> {label}
+            {item !== selected && item.occurrence.joinUrl && <span className="open-dot" title="Room open" />}
+          </button>
+        );
+      })}
+    </div>
+  );
+  return <>
+    <GatheringHero mode={mode} occurrence={occurrence} series={series} selector={selector}
+      featured={occurrence.id === featured.id} reminderHref="#reminded" />
+    {additional.length > 0 && (
+      <section className="tide-wrap py-12">
+        <h2 className="tide-heading">Also coming up</h2>
+        {additional.map(({ occurrence, series }) => (
+          <div key={occurrence.id}>
+            <GatheringCard occurrence={occurrence} series={series} />
+            <a className="tide-button mb-5" href="#next-gathering" onClick={() => setChoice(occurrence.id)}>View gathering</a>
+          </div>
+        ))}
+      </section>
+    )}
+  </>;
+}
+
+export function GatheringExperience({ mode, initialSession, initialDate }: Props) {
   const { data, error, loading, retry } = useGatherings();
-
-  if (loading && !data) {
-    return (
-      <section
-        aria-live="polite"
-        className={`life-modernist border-b-2 border-[#201e1d]/35 bg-[#f3f2f2] text-[#201e1d] ${mode === "home" ? "pt-[4.5rem] md:pt-20" : "pt-20"}`}
-        id="next-gathering"
-      >
-        <div className="mx-auto grid max-w-[1200px] gap-9 px-5 py-10 sm:px-8 sm:py-16 lg:grid-cols-2 lg:items-center lg:gap-16 lg:px-[clamp(2rem,5vw,4.5rem)] lg:py-24">
-          <div className="max-w-xl">
-            {mode === "home" && <h1 className="max-w-[16ch] font-display text-[clamp(2.5rem,5vw,4.25rem)] font-black leading-[0.98] tracking-[-0.035em]">Come as you are.<br />Worship from anywhere.</h1>}
-            <div className={mode === "home" ? "mt-8" : ""}>
-              <LoaderCircle className="size-8 animate-spin text-[var(--modernist-blue)]" />
-              <p className="mt-4 text-lg font-extrabold">Loading the next gathering…</p>
-              <p className="mt-3 text-[1.05rem] leading-7 text-[#201e1d]/68">
-                L.I.F.E. meets online every Wednesday and Sunday. If this is taking a while,
-                Pastor Mike can help you join.
-              </p>
-              <a className="mt-5 inline-flex min-h-12 items-center border-2 border-[#201e1d]/35 px-6 py-3 font-extrabold hover:bg-[#201e1d] hover:text-white" href="/welcome">
-                Get help joining
-              </a>
-            </div>
-          </div>
-          <figure className="relative aspect-[16/10] overflow-hidden border-2 border-[#201e1d]/40 bg-[#eae9e9]">
-            <Image alt="" aria-hidden="true" className="object-cover object-[67%_center] grayscale contrast-[1.08]" fill priority={mode === "home"} sizes="(min-width: 1024px) 50vw, 100vw" src="/images/life-ministry-hero.jpg" />
-            <figcaption className="absolute bottom-0 left-0 bg-[var(--modernist-blue)] px-4 py-3 text-xs font-extrabold uppercase tracking-[0.11em] text-white">Finding the next service</figcaption>
-          </figure>
-        </div>
-      </section>
-    );
-  }
-
-  if (error && !data) {
-    return (
-      <section
-        className={`life-modernist border-b-2 border-[#201e1d]/35 bg-[#f3f2f2] text-[#201e1d] ${mode === "home" ? "pt-[4.5rem] md:pt-20" : "pt-20"}`}
-        id="next-gathering"
-        role="alert"
-      >
-        <div className="mx-auto grid max-w-[1200px] gap-9 px-5 py-10 sm:px-8 sm:py-16 lg:grid-cols-2 lg:items-center lg:gap-16 lg:px-[clamp(2rem,5vw,4.5rem)] lg:py-24">
-          <div className="max-w-xl">
-            {mode === "home" && <h1 className="max-w-[16ch] font-display text-[clamp(2.5rem,5vw,4.25rem)] font-black leading-[0.98] tracking-[-0.035em]">Come as you are.<br />Worship from anywhere.</h1>}
-            <div className={mode === "home" ? "mt-8" : ""}>
-              <AlertCircle className="size-9 text-[var(--modernist-blue)]" />
-              <h2 className="mt-5 font-display text-3xl font-black">Schedule temporarily unavailable</h2>
-              <p className="mt-3 font-body text-[#201e1d]/70">{error}</p>
-              <div className="mt-6 flex flex-col items-start gap-3 sm:flex-row">
-            <button
-              className="min-h-12 border-2 border-[var(--modernist-blue)] bg-[var(--modernist-blue)] px-6 py-3 font-body font-extrabold text-white hover:bg-[var(--modernist-deep-blue)]"
-              onClick={retry}
-              type="button"
-            >
-              Try again
-            </button>
-            <Link
-              className="inline-flex min-h-12 items-center border-2 border-[#201e1d]/35 px-6 py-3 font-body font-extrabold hover:bg-[#201e1d] hover:text-white"
-              href="/welcome"
-            >
-              Get help joining
-            </Link>
-              </div>
-            </div>
-          </div>
-          <figure className="relative aspect-[16/10] overflow-hidden border-2 border-[#201e1d]/40 bg-[#eae9e9]">
-            <Image alt="" aria-hidden="true" className="object-cover object-[67%_center] grayscale contrast-[1.08]" fill priority={mode === "home"} sizes="(min-width: 1024px) 50vw, 100vw" src="/images/life-ministry-hero.jpg" />
-            <figcaption className="absolute bottom-0 left-0 bg-[var(--modernist-blue)] px-4 py-3 text-xs font-extrabold uppercase tracking-[0.11em] text-white">Help is available</figcaption>
-          </figure>
-        </div>
-      </section>
-    );
-  }
-
-  if (!data?.featured) {
-    return (
-      <section className={`life-modernist border-b-2 border-[#201e1d]/35 bg-[#f3f2f2] text-[#201e1d] ${mode === "home" ? "pt-[4.5rem] md:pt-20" : "pt-20"}`} id="next-gathering">
-        <div className="mx-auto grid max-w-[1200px] gap-9 px-5 py-10 sm:px-8 sm:py-16 lg:grid-cols-2 lg:items-center lg:gap-16 lg:px-[clamp(2rem,5vw,4.5rem)] lg:py-24">
-          <div className="min-w-0">
-            {mode === "home" && <h1 className="max-w-[16ch] font-display text-[clamp(2.5rem,5vw,4.25rem)] font-black leading-[0.98] tracking-[-0.035em]">Come as you are.<br />Worship from anywhere.</h1>}
-          <div className={`${mode === "home" ? "mt-8" : ""} max-w-xl border-2 border-[#201e1d]/35 bg-[#e9eef2] p-6`}>
-            <CalendarDays className="size-8 text-[var(--modernist-blue)]" />
-            <h2 className="mt-4 font-display text-2xl font-black">The next gathering is being prepared</h2>
-            <p className="mt-3 font-body leading-relaxed text-[#201e1d]/70">
-              Please check back soon for the Wednesday or Sunday time and joining details.
-            </p>
-          </div>
-          </div>
-          <figure className="relative aspect-[16/10] overflow-hidden border-2 border-[#201e1d]/40 bg-[#eae9e9]">
-            <Image alt="An open Bible in a worship setting" className="object-cover object-[67%_center] grayscale contrast-[1.08]" fill priority={mode === "home"} sizes="(min-width: 1024px) 50vw, 100vw" src="/images/life-ministry-hero.jpg" />
-            <figcaption className="absolute inset-x-0 bottom-0 bg-[var(--modernist-blue)] px-4 py-3 text-xs font-extrabold uppercase tracking-[0.11em] text-white sm:inset-x-auto sm:left-0">Schedule coming soon</figcaption>
-          </figure>
-        </div>
-      </section>
-    );
-  }
-
-  const featured = data.featured;
-  const otherUpcoming = data.upcoming.filter((item) => item.id !== featured.id).slice(0, 2);
-  const recent = data.recent.filter((item) => item.id !== featured.id);
-  const featuredIsReplay = featured.status === "completed" && Boolean(featured.replayUrl);
-
   return (
     <>
-      <GatheringHero mode={mode} occurrence={featured} series={seriesFor(data.series, featured)} />
-
-      {otherUpcoming.length > 0 && (
-        <section className="life-modernist border-b-2 border-[#201e1d]/35 bg-[#f3f2f2] py-14 sm:py-20">
-          <div className="mx-auto max-w-[1200px] px-5 sm:px-8 lg:px-[clamp(2rem,5vw,4.5rem)]">
-            <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-[var(--modernist-deep-blue)]">More gatherings</p>
-            <h2 className="mt-3 font-display text-3xl font-black text-[#201e1d]">Also coming up</h2>
-            <div className="mt-7 grid grid-cols-1 gap-5 md:grid-cols-2">
-              {otherUpcoming.map((occurrence) => (
-                <GatheringCard
-                  key={occurrence.id}
-                  occurrence={occurrence}
-                  series={seriesFor(data.series, occurrence)}
-                />
-              ))}
+      {data?.featured ? (
+        <Schedule data={data} initialSession={initialSession} initialDate={initialDate} mode={mode} />
+      ) : (
+        <GatheringHero mode={mode} fallback={
+          <div className="schedule-status" role={error ? "alert" : "status"}>
+            <h2>{loading ? "Loading the next gathering…" : error ? "Schedule temporarily unavailable" : "The next gathering is being prepared"}</h2>
+            {error && <p>{error}</p>}
+            <div className="mt-3 flex flex-wrap items-center gap-5">
+              {error && <button className="tide-button" onClick={retry}>Try again</button>}
+              <Link className="underline underline-offset-4" href="/welcome">Get help joining</Link>
             </div>
           </div>
-        </section>
+        } />
       )}
-
-      {mode === "watch" && (
-        <section className="life-modernist border-b-2 border-[#201e1d]/35 bg-[#e9eef2] py-16 sm:py-24">
-          <div className="mx-auto max-w-[1200px] px-5 sm:px-8 lg:px-[clamp(2rem,5vw,4.5rem)]">
-            <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-[var(--modernist-deep-blue)]">Sermon archive</p>
-            <h2 className="mt-3 font-display text-3xl font-black text-[#201e1d] sm:text-4xl">
-              Past messages
-            </h2>
-            <p className="mt-3 font-body text-[#201e1d]/68">Only published recordings appear here.</p>
-            {recent.length > 0 ? (
-              <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-                {recent.map((occurrence) => (
-                  <GatheringCard
-                    key={occurrence.id}
-                    occurrence={occurrence}
-                    series={seriesFor(data.series, occurrence)}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="mt-8 border-2 border-[#201e1d]/35 bg-[#f3f2f2] p-7 font-body text-[#201e1d]/68">
-                {featuredIsReplay
-                  ? "No additional message recordings have been published yet."
-                  : "No message recordings have been published yet."}
-              </div>
-            )}
-          </div>
-        </section>
+      {error && data?.featured && (
+        <p className="tide-wrap py-4" role="alert">
+          Showing the last available schedule. <button className="underline" onClick={retry}>Try again</button>
+        </p>
       )}
+      {mode === "watch" && <MessageArchive data={data} />}
     </>
   );
 }

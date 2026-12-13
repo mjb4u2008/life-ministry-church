@@ -1,4 +1,4 @@
-import { isValidTimeZone } from "@/lib/gatherings";
+import { isMeetingLink, isValidTimeZone } from "@/lib/gatherings";
 import type { EventLocationType, EventStoreV1, MinistryEvent, MinistryEventInput, MinistryEventStatus } from "./types";
 
 export class EventValidationError extends Error {
@@ -99,6 +99,9 @@ export function parseMinistryEventInput(value: unknown): MinistryEventInput {
     createdAt: "2000-01-01T00:00:00.000Z",
     updatedAt: "2000-01-01T00:00:00.000Z",
   });
+  if (isMeetingLink(parsed.registrationUrl)) {
+    throw new EventValidationError(["Use the Google Meet field for the room. Registration links are public."]);
+  }
   if (
     parsed.status === "published" &&
     (parsed.locationType === "in-person" || parsed.locationType === "hybrid") &&

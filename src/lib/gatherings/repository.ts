@@ -1,3 +1,4 @@
+import { compareAndSetRevision } from "../revision-storage";
 import { kv } from "@vercel/kv";
 import { normalizeLegacyGatherings } from "./legacy";
 import { GatheringValidationError, parseGatheringStore } from "./schema";
@@ -36,35 +37,7 @@ export class GatheringRevisionConflictError extends Error {
 const vercelStorage: GatheringStorage = {
   get: <T>(key: string) => kv.get<T>(key),
   set: <T>(key: string, value: T) => kv.set(key, value),
-  compareAndSet: async <T>(
-    key: string,
-    expectedRevision: number,
-    value: T,
-  ) => {
-    const nextRevision = expectedRevision + 1;
-    const result = await kv.eval<[string, string], number>(
-      `
-        local current = redis.call("GET", KEYS[1])
-        if current then
-          local decoded = cjson.decode(current)
-          local actual = tonumber(decoded.revision)
-          if actual ~= tonumber(ARGV[1]) then
-            return actual
-          end
-        elseif tonumber(ARGV[1]) ~= 0 then
-          return -1
-        end
-        redis.call("SET", KEYS[1], ARGV[2])
-        return tonumber(ARGV[1]) + 1
-      `,
-      [key],
-      [String(expectedRevision), JSON.stringify(value)],
-    );
-    return {
-      saved: result === nextRevision,
-      actualRevision: result,
-    };
-  },
+  compareAndSet: compareAndSetRevision,
 };
 
 export class GatheringRepository {
@@ -142,9 +115,25 @@ export class GatheringRepository {
   ): Promise<GatheringStoreV1> {
     return this.saveChange(expectedRevision, now, (current) => ({
       ...current,
-      occurrences: current.occurrences.filter(
-        (occurrence) => occurrence.id !== occurrenceId,
-      ),
+      occurrences: current.occurrences.flatMap((item): GatheringOccurrence[] => {
+        if (item.id !== occurrenceId) return [item];
+        const series = current.series.find((entry) => entry.id === item.seriesId);
+        if (!series?.schedule || series.kind === "special" ||
+          Date.parse(item.endsAt) <= now.getTime()) return [];
+        // Reserve the cancelled date so weekly projection cannot reopen its room.
+        return [{
+          id: item.id,
+          seriesId: item.seriesId,
+          localDate: item.localDate,
+          startsAt: item.startsAt,
+          endsAt: item.endsAt,
+          status: "cancelled",
+          title: "",
+          scripture: "",
+          description: "",
+          updatedAt: now.toISOString(),
+        }];
+      }),
       reminderDeliveries: current.reminderDeliveries.filter(
         (delivery) => delivery.occurrenceId !== occurrenceId,
       ),

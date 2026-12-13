@@ -1,3 +1,4 @@
+import { isMeetingLink } from "./schema";
 import type {
   GatheringOccurrence,
   GatheringSeries,
@@ -42,7 +43,7 @@ export function selectFeaturedOccurrence(
     visible
       .filter(
         (occurrence) =>
-          occurrence.status === "completed" && Boolean(occurrence.replayUrl),
+          occurrence.status === "completed" && Boolean(occurrence.replayUrl) && !isMeetingLink(occurrence.replayUrl),
       )
       .sort((a, b) => byStartAscending(b, a))[0] ?? null
   );
@@ -72,8 +73,10 @@ function publicOccurrence(
     title: occurrence.title,
     scripture: occurrence.scripture,
     description: occurrence.description,
-    ...(occurrence.replayUrl ? { replayUrl: occurrence.replayUrl } : {}),
-    ...(occurrence.bannerUrl ? { bannerUrl: occurrence.bannerUrl } : {}),
+    ...(occurrence.status === "completed" && occurrence.replayUrl && !isMeetingLink(occurrence.replayUrl) ? { replayUrl: occurrence.replayUrl } : {}),
+    ...(occurrence.bannerUrl && !isMeetingLink(occurrence.bannerUrl) ? { bannerUrl: occurrence.bannerUrl } : {}),
+    ...(storedJoinUrl && occurrence.status !== "completed"
+      ? { joinOpensAt: new Date(joinOpensAt).toISOString() } : {}),
     ...(mayJoin && storedJoinUrl ? { joinUrl: storedJoinUrl } : {}),
   };
 }
@@ -115,7 +118,7 @@ export function serializePublicGatherings(
     recent: publicOccurrences
       .filter(
         (occurrence) =>
-          occurrence.status === "completed" && Boolean(occurrence.replayUrl),
+          occurrence.status === "completed" && Boolean(occurrence.replayUrl) && !isMeetingLink(occurrence.replayUrl),
       )
       .sort((a, b) => byStartAscending(b, a))
       .map(serialize),

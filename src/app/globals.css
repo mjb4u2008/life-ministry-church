@@ -16,15 +16,6 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Modernist public-site tokens. Scoped through .life-modernist so the
-     established admin and generator surfaces keep their current system. */
-  --modernist-paper: #f3f2f2;
-  --modernist-ink: #201e1d;
-  --modernist-blue: #146fa3;
-  --modernist-deep-blue: #0b2940;
-  --modernist-panel: #e9eef2;
-  --modernist-rule: rgb(32 30 29 / 36%);
-
   --life-midnight: #071521;
   --life-water: #1677a8;
   --life-gold: #e4b75d;
@@ -44,8 +35,8 @@
   --border-light: #c8dded;
 
   /* Fonts */
-  --font-display: var(--font-playfair), Georgia, serif;
-  --font-body: var(--font-outfit), system-ui, sans-serif;
+  --font-display: var(--font-news), Georgia, serif;
+  --font-body: var(--font-dm), system-ui, sans-serif;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -98,9 +89,9 @@
   --color-text-body: var(--muted);
   --color-text-light: #7a9ab4;
 
-  --font-display: var(--font-playfair), Georgia, serif;
-  --font-body: var(--font-outfit), system-ui, sans-serif;
-  --font-sans: var(--font-sans);
+  --font-display: var(--font-news), Georgia, serif;
+  --font-body: var(--font-dm), system-ui, sans-serif;
+  --font-sans: var(--font-dm), system-ui, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -156,24 +147,6 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-.life-modernist {
-  background: var(--modernist-paper);
-  color: var(--modernist-ink);
-  font-family: var(--font-archivo), Arial, sans-serif;
-}
-
-.life-modernist :is(h1, h2, h3, h4) {
-  font-family: inherit;
-}
-
-.life-modernist :is(.font-body, .font-display) {
-  font-family: inherit;
-}
-
-.life-modernist-rule {
-  border-color: var(--modernist-rule);
-}
-
 .life-kicker {
   color: var(--life-water);
   font-family: var(--font-body);
@@ -184,10 +157,12 @@ body {
   text-transform: uppercase;
 }
 
+@layer base {
 h1, h2, h3, h4 {
   font-family: var(--font-display);
   font-weight: 800;
   line-height: 1.1;
+}
 }
 
 ::selection {

@@ -1,129 +1,92 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState } from "react";
-import { Menu, Music, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { AudioLines, Heart, Menu, Music2, X } from "lucide-react";
+import { MinistryMark } from "./MinistryMark";
+import { usePublicEvents } from "./PublicEvents";
 
-const navLinks = [
-  { href: "/welcome", label: "I’m New" },
-  { href: "/community", label: "Prayer & Care" },
-  { href: "/events", label: "Events" },
-  { href: "/give", label: "Give" },
-];
-
-const mobileOnlyLinks = [
-  { href: "/ask", label: "Ask The Word" },
-  { href: "/testimonies", label: "Testimonies" },
+const mainLinks = [
+  ["/", "Home"], ["/welcome", "I’m New"], ["/watch", "Watch"],
+  ["/community", "Prayer & Care"],
 ];
 
 export function Header() {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement>(null);
+  const path = usePathname();
+  const { events } = usePublicEvents();
+  const links = events.length ? [...mainLinks, ["/events", "Events"]] : mainLinks;
+  const menu = [...links, ["/give", "Give"], ["/ask", "Ask the Word"], ["/testimonies", "Testimonies"]];
+  const admin = path.startsWith("/admin");
+  const [open, setOpen] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const audio = useRef<HTMLAudioElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const close = () => setOpen(false);
 
-  const togglePlay = async () => {
-    if (!audioRef.current) return;
-    try {
-      if (isPlaying) {
-        audioRef.current.pause();
-        setIsPlaying(false);
-        localStorage.setItem("lifeMinistryMusic", "paused");
-      } else {
-        audioRef.current.volume = 0.3;
-        await audioRef.current.play();
-        setIsPlaying(true);
-        localStorage.setItem("lifeMinistryMusic", "playing");
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 20);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+
+  useEffect(() => {
+    const pause = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-pause-music]")) {
+        audio.current?.pause();
       }
-    } catch (error) {
-      console.error("Audio playback failed:", error);
-    }
-  };
+    };
+    document.addEventListener("click", pause);
+    return () => document.removeEventListener("click", pause);
+  }, []);
 
-  const closeMenu = () => setIsMenuOpen(false);
+  async function toggleAudio() {
+    if (!audio.current) return;
+    if (playing) audio.current.pause();
+    else {
+      audio.current.volume = 0.48;
+      await audio.current.play().catch(() => setPlaying(false));
+    }
+  }
 
   return (
-    <header className="life-modernist fixed inset-x-0 top-0 z-50 border-b-2 border-[#201e1d] bg-[#f3f2f2] text-[#201e1d] [font-family:var(--font-archivo)]">
-      <audio ref={audioRef} loop preload="none">
-        <source src="/audio/ambient.mp3" type="audio/mpeg" />
-      </audio>
-
-      <div className="mx-auto flex h-[4.5rem] max-w-[1200px] items-stretch justify-between gap-3 px-4 sm:px-6 md:h-20 lg:px-[clamp(2rem,5vw,4.5rem)]">
-        <Link className="group flex min-w-0 items-center gap-3" href="/" onClick={closeMenu}>
-          <Image
-            alt="L.I.F.E. Ministry"
-            className="size-10 shrink-0 border-2 border-[#201e1d] bg-white object-cover"
-            height={40}
-            priority
-            src="/logo-water-cross.png"
-            width={40}
-          />
-          <span className="truncate text-xl font-extrabold uppercase leading-none tracking-[-0.04em] sm:text-2xl">
-            L.I.F.E.<span className="hidden sm:inline"> Ministry</span>
-          </span>
-        </Link>
-
-        <nav aria-label="Main navigation" className="hidden items-stretch lg:flex">
-          {navLinks.map((link) => (
-            <Link className="flex items-center border-l border-[#201e1d]/35 px-5 text-sm font-semibold text-[#201e1d] transition-colors hover:bg-[#e9eef2] hover:text-[#146fa3]" href={link.href} key={link.href}>
-              {link.label}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="flex shrink-0 items-stretch gap-2 py-3 md:py-4">
-          <button
-            aria-label={isPlaying ? "Pause ambient music" : "Play ambient music"}
-            className={`hidden size-11 items-center justify-center border-2 transition-colors md:flex ${isPlaying ? "border-[#146fa3] bg-[#146fa3] text-white" : "border-[#201e1d] text-[#201e1d] hover:border-[#146fa3] hover:bg-[#e9eef2] hover:text-[#146fa3]"}`}
-            onClick={togglePlay}
-            title={isPlaying ? "Pause music" : "Play ambient music"}
-            type="button"
-          >
-            <Music className={`size-4 ${isPlaying ? "animate-pulse" : ""}`} />
-          </button>
-
-          <Link className="inline-flex min-h-11 items-center justify-center border-2 border-[#146fa3] bg-[#146fa3] px-4 text-sm font-extrabold text-white transition-colors hover:border-[#0b2940] hover:bg-[#0b2940] sm:px-5" href="/watch" onClick={closeMenu}>
-            <span className="sm:hidden">Join</span>
-            <span className="hidden sm:inline">Join / Watch</span>
-          </Link>
-
-          <button
-            aria-controls="mobile-navigation"
-            aria-expanded={isMenuOpen}
-            aria-label={isMenuOpen ? "Close menu" : "Open menu"}
-            className="flex size-11 items-center justify-center border-2 border-[#201e1d] text-[#201e1d] transition-colors hover:border-[#146fa3] hover:bg-[#e9eef2] hover:text-[#146fa3] lg:hidden"
-            onClick={() => setIsMenuOpen((open) => !open)}
-            type="button"
-          >
-            {isMenuOpen ? <X className="size-6" /> : <Menu className="size-6" />}
-          </button>
-        </div>
-      </div>
-
-      {isMenuOpen && (
-        <div className="border-t-2 border-[#201e1d] bg-[#f3f2f2] lg:hidden" id="mobile-navigation">
-          <nav aria-label="Mobile navigation" className="mx-auto grid max-w-[1200px] px-4 py-3 sm:px-6 lg:px-[clamp(2rem,5vw,4.5rem)]">
-            {[...navLinks, ...mobileOnlyLinks].map((link) => (
-              <Link
-                className="flex min-h-13 items-center border-b border-[#201e1d]/35 px-2 text-base font-semibold text-[#201e1d] transition-colors hover:bg-[#e9eef2] hover:text-[#146fa3]"
-                href={link.href}
-                key={link.href}
-                onClick={closeMenu}
-              >
-                {link.label}
-              </Link>
+    <header className="site-head" data-solid={admin || open || scrolled}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) { close(); trigger.current?.focus(); }
+      }}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }}
+    >
+      <audio ref={audio} src="/audio/shore.mp3" loop preload="none"
+        onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+      <div className="tide-wrap head-row">
+        <Link href={admin ? "/admin" : "/"} onClick={close}><MinistryMark /></Link>
+        {admin ? <Link className="text-sm font-semibold" href="/">View website ↗</Link> : <>
+          <nav aria-label="Main navigation" className="hidden lg:flex">
+            {links.map(([href, label]) => (
+              <Link key={href} aria-current={path === href ? "page" : undefined} href={href}>{label}</Link>
             ))}
-            <button
-              aria-label={isPlaying ? "Pause ambient music" : "Play ambient music"}
-              className="flex min-h-13 items-center gap-3 border-b border-[#201e1d]/35 px-2 text-left text-base font-semibold text-[#201e1d] transition-colors hover:bg-[#e9eef2] hover:text-[#146fa3] md:hidden"
-              onClick={togglePlay}
-              type="button"
-            >
-              <Music className={`size-5 ${isPlaying ? "animate-pulse text-[#146fa3]" : ""}`} />
-              {isPlaying ? "Pause background music" : "Play background music"}
-            </button>
           </nav>
-        </div>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button type="button" className="circle-control music-toggle inline-flex" onClick={toggleAudio}
+              aria-label={playing ? "Pause ambient music" : "Play ambient music"} aria-pressed={playing}>
+              {playing ? <AudioLines size={20} /> : <Music2 size={19} />}
+            </button>
+            <Link className="head-action hidden lg:inline-flex" href="/give"><Heart size={18} />Give</Link>
+            <Link className="head-action inline-flex lg:hidden" data-compact={!open && !scrolled && (path === "/" || path === "/watch")} href="/watch" onClick={close}>Join</Link>
+            <button type="button" ref={trigger} className="circle-control inline-flex lg:hidden"
+              aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open}
+              aria-controls="mobile-navigation" onClick={() => setOpen(!open)}>
+              {open ? <X /> : <Menu />}
+            </button>
+          </div>
+        </>}
+      </div>
+      {open && !admin && (
+        <nav id="mobile-navigation" className="tide-wrap lg:hidden" aria-label="Mobile navigation">
+          {menu.map(([href, label]) => <Link key={href} href={href} onClick={close}>{label}</Link>)}
+        </nav>
       )}
     </header>
   );

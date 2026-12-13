@@ -4,6 +4,11 @@ const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 export const MINISTRY_TIMEZONE = "America/New_York";
 export const MINISTRY_TIMEZONE_LABEL = "Eastern Time";
 export const MINISTRY_JOIN_WINDOW_MINUTES = 30;
+export const SUNDAY_START = "11:30";
+export const WEDNESDAY_START = "19:30";
+export const DEFAULT_GATHERING_MINUTES = 120;
+
+export class NonexistentLocalTimeError extends Error {}
 
 interface DateTimeParts {
   year: number;
@@ -58,7 +63,7 @@ function parseLocalDateTime(localDate: string, localTime: string): DateTimeParts
   };
 }
 
-function partsInTimeZone(date: Date, timezone: string): DateTimeParts {
+export function partsInTimeZone(date: Date, timezone: string): DateTimeParts {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: timezone,
     year: "numeric",
@@ -118,7 +123,7 @@ export function zonedDateTimeToUtc(
   const result = new Date(instant);
   const actual = partsInTimeZone(result, timezone);
   if (partsAsUtc(actual) !== partsAsUtc(desired)) {
-    throw new Error(
+    throw new NonexistentLocalTimeError(
       `Local time ${localDate} ${localTime} does not exist in ${timezone}`,
     );
   }

@@ -2,6 +2,10 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { redirect, useSearchParams } from "next/navigation";
+import { AdminLogin, LoadingAdmin } from "@/components/admin/AdminSession";
+import styles from "./tools.module.css";
 
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,69 +30,12 @@ import { adminTokenExpiresAt } from "@/lib/admin-token-client";
 
 // ─── Interfaces ─────────────────────────────────────────────────────────────────
 
-interface SiteContent {
-  weeklyMessage: {
-    title: string;
-    scripture: string;
-    description: string;
-  };
-  serviceSchedule: {
-    dayOfWeek: number;
-    hour: number;
-    minute: number;
-    timezone: string;
-  };
-  lobbyOpen: boolean;
-  serviceLive: boolean;
-  roomName: string;
-  testMode: boolean;
-  socialLinks: {
-    tiktok: string;
-    instagram: string;
-    youtube?: string;
-    facebook?: string;
-  };
-  tiktokVideos: {
-    id: string;
-    url: string;
-    title: string;
-  }[];
-  lastUpdated: string;
-  googleMeetLink: string;
-  youtubeLatestUrl: string;
-  thisSunday: {
-    date: string;
-    title: string;
-    scripture: string;
-    description: string;
-  };
-  upcomingEvents: {
-    id: string;
-    title: string;
-    date: string;
-    time: string;
-    description: string;
-  }[];
-  contactEmail: string;
-  contactPhone: string;
-  youtubeVideos?: YouTubeVideo[];
-}
-
 interface YouTubeVideo {
   id: string;
   url: string;
   title: string;
   date: string;
   scripture: string;
-}
-
-interface Prayer {
-  id: string;
-  name: string;
-  request: string;
-  prayerCount: number;
-  createdAt: string;
-  isAnonymous: boolean;
 }
 
 interface Testimony {
@@ -137,16 +84,14 @@ interface BlastLog {
   sentAt: string;
 }
 
-type Tab =
-  | "this-sunday"
-  | "daily-scripture"
-  | "past-lessons"
-  | "flyer"
-  | "prayers"
-  | "testimonies"
-  | "insights"
-  | "messaging"
-  | "settings";
+const tabs = [
+  { id: "daily-scripture", label: "Daily Scripture" },
+  { id: "past-lessons", label: "Messages & media" },
+  { id: "flyer", label: "Flyer Generator" },
+  { id: "testimonies", label: "Testimonies" },
+  { id: "insights", label: "Insights" },
+  { id: "messaging", label: "Messaging" },
+] as const;
 
 // ─── Toast Component ────────────────────────────────────────────────────────────
 
@@ -165,7 +110,7 @@ function Toast({
   }, [onClose]);
 
   return (
-    <div className="fixed top-4 right-4 z-50 animate-fade-in">
+    <div role="status" className="fixed bottom-6 right-4 z-50 max-w-[calc(100%-2rem)] animate-fade-in">
       <div
         className={`flex items-center gap-3 px-5 py-3 rounded-xl shadow-lg text-sm font-body font-medium ${
           type === "success"
@@ -176,6 +121,7 @@ function Toast({
         <span className="text-lg">{type === "success" ? "\u2713" : "\u2717"}</span>
         <span>{message}</span>
         <button
+          aria-label="Dismiss"
           onClick={onClose}
           className="ml-2 opacity-50 hover:opacity-100 text-lg leading-none"
         >
@@ -183,20 +129,6 @@ function Toast({
         </button>
       </div>
     </div>
-  );
-}
-
-// ─── Water Cross Logo (inline SVG) ─────────────────────────────────────────────
-
-function WaterCrossLogo({ size = 60 }: { size?: number }) {
-  return (
-    <Image
-      src="/logo-water-cross.png"
-      alt="L.I.F.E. Ministry"
-      width={size}
-      height={size}
-      className="object-contain rounded-xl"
-    />
   );
 }
 
@@ -246,47 +178,6 @@ function TrashIcon() {
   );
 }
 
-// ─── Character Counter Component ────────────────────────────────────────────────
-
-function CharCounter({ current, max }: { current: number; max: number }) {
-  const pct = current / max;
-  const colorClass =
-    current >= max
-      ? "text-red-500 font-semibold"
-      : pct >= 0.8
-        ? "text-amber-500"
-        : "text-muted-foreground";
-  const warningLabel =
-    current >= max
-      ? "At limit"
-      : pct >= 0.8
-        ? "Almost at limit"
-        : null;
-  return (
-    <div className="flex justify-between items-center mt-1">
-      <span className={`text-xs font-body ${colorClass}`}>
-        {current}/{max} characters
-      </span>
-      {warningLabel && (
-        <span className={`text-xs font-body ${current >= max ? "text-red-500 font-semibold" : "text-amber-500"}`}>
-          {warningLabel}
-        </span>
-      )}
-    </div>
-  );
-}
-
-// ─── Helper: next Sunday date ───────────────────────────────────────────────────
-
-function getNextSunday(): string {
-  const today = new Date();
-  const dayOfWeek = today.getDay();
-  const daysUntilSunday = dayOfWeek === 0 ? 0 : 7 - dayOfWeek;
-  const nextSunday = new Date(today);
-  nextSunday.setDate(today.getDate() + daysUntilSunday);
-  return nextSunday.toISOString().split("T")[0];
-}
-
 // ─── Helper: format date nicely ─────────────────────────────────────────────────
 
 function formatDate(dateStr: string): string {
@@ -319,7 +210,7 @@ function formatTimestamp(dateStr: string): string {
 
 // ─── Shared label class ─────────────────────────────────────────────────────────
 
-const labelClass = "block text-sm font-semibold font-body text-[#0a1a2f] mb-1.5";
+const labelClass = "block text-sm font-semibold font-body text-[#102c34] mb-1.5";
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // MAIN COMPONENT
@@ -334,23 +225,11 @@ export default function AdminPage() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   // ─── Dashboard State ───────────────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState<Tab>("flyer");
-  const [content, setContent] = useState<SiteContent | null>(null);
-  const [prayers, setPrayers] = useState<Prayer[]>([]);
+  const requestedTab = useSearchParams().get("tab");
+  const activeTab = tabs.find((tab) => tab.id === requestedTab)?.id ?? "flyer";
   const [testimonies, setTestimonies] = useState<Testimony[]>([]);
   const [dailyScripture, setDailyScripture] = useState<DailyScripture | null>(null);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
-
-  // ─── This Sunday Form ──────────────────────────────────────────────────────
-  const [sundayDate, setSundayDate] = useState(getNextSunday());
-  const [sundayTitle, setSundayTitle] = useState("");
-  const [sundayScripture, setSundayScripture] = useState("");
-  const [sundayDescription, setSundayDescription] = useState("");
-  const [sundayMeetLink, setSundayMeetLink] = useState("");
-  const [isSavingSunday, setIsSavingSunday] = useState(false);
-  const [sermonBanner, setSermonBanner] = useState<string | null>(null);
-  const [sermonBannerMime, setSermonBannerMime] = useState<string | null>(null);
-  const [isGeneratingBanner, setIsGeneratingBanner] = useState(false);
 
   // ─── Daily Scripture Form ──────────────────────────────────────────────────
   const [scriptureOverride, setScriptureOverride] = useState(false);
@@ -360,6 +239,8 @@ export default function AdminPage() {
   const [isSavingScripture, setIsSavingScripture] = useState(false);
 
   // ─── Past Lessons Form ─────────────────────────────────────────────────────
+  const [videoState, setVideoState] = useState<"loading" | "ready" | "failed">("loading");
+  const [videosChanged, setVideosChanged] = useState(false);
   const [youtubeVideos, setYoutubeVideos] = useState<YouTubeVideo[]>([]);
   const [newVideoUrl, setNewVideoUrl] = useState("");
   const [newVideoTitle, setNewVideoTitle] = useState("");
@@ -379,34 +260,12 @@ export default function AdminPage() {
   const [isGeneratingFlyer, setIsGeneratingFlyer] = useState(false);
   const flyerScrollRef = useRef<HTMLDivElement>(null);
 
-  // ─── Settings Form ────────────────────────────────────────────────────────
-  const [settingsEmail, setSettingsEmail] = useState("");
-  const [settingsPhone, setSettingsPhone] = useState("");
-  const [settingsTiktok, setSettingsTiktok] = useState("");
-  const [settingsInstagram, setSettingsInstagram] = useState("");
-  const [settingsYoutube, setSettingsYoutube] = useState("");
-  const [settingsFacebook, setSettingsFacebook] = useState("");
-  const [settingsDay, setSettingsDay] = useState(0);
-  const [settingsHour, setSettingsHour] = useState(10);
-  const [settingsMinute, setSettingsMinute] = useState(0);
-  const [settingsTimezone, setSettingsTimezone] = useState("America/New_York");
-  const [isSavingSettings, setIsSavingSettings] = useState(false);
-
-  // ─── Prayers/Testimonies loading ──────────────────────────────────────────
-  const [isDeletingPrayer, setIsDeletingPrayer] = useState<string | null>(null);
   const [isDeletingTestimony, setIsDeletingTestimony] = useState<string | null>(null);
   const [isApprovingTestimony, setIsApprovingTestimony] = useState<string | null>(null);
 
   // ─── Insights State ────────────────────────────────────────────────────────
   const [insights, setInsights] = useState<Insight[]>([]);
   const [isDeletingInsight, setIsDeletingInsight] = useState<string | null>(null);
-
-  // ─── Prayer Edit Dialog ────────────────────────────────────────────────────
-  const [editingPrayer, setEditingPrayer] = useState<Prayer | null>(null);
-  const [editPrayerName, setEditPrayerName] = useState("");
-  const [editPrayerRequest, setEditPrayerRequest] = useState("");
-  const [editPrayerAnonymous, setEditPrayerAnonymous] = useState(false);
-  const [isSavingPrayer, setIsSavingPrayer] = useState(false);
 
   // ─── Testimony Edit Dialog ─────────────────────────────────────────────────
   const [editingTestimony, setEditingTestimony] = useState<Testimony | null>(null);
@@ -438,30 +297,6 @@ export default function AdminPage() {
   const [isDeletingSubscriber, setIsDeletingSubscriber] = useState<string | null>(null);
   const [contactConsentConfirmed, setContactConsentConfirmed] = useState(false);
   const [importConsentConfirmed, setImportConsentConfirmed] = useState(false);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const requestedTab = new URLSearchParams(window.location.search).get("tab") as Tab | null;
-      const allowedTabs: Tab[] = [
-        "daily-scripture",
-        "past-lessons",
-        "flyer",
-        "testimonies",
-        "insights",
-        "messaging",
-      ];
-      if (requestedTab && allowedTabs.includes(requestedTab)) {
-        setActiveTab(requestedTab);
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  // ─── Refs ─────────────────────────────────────────────────────────────────
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // AUTH LOGIC
-  // ═══════════════════════════════════════════════════════════════════════════
 
   const verifyExistingToken = async (t: string) => {
     try {
@@ -522,11 +357,9 @@ export default function AdminPage() {
   const handleLogout = () => {
     localStorage.removeItem("admin_token");
     setToken(null);
-    setContent(null);
-    setPrayers([]);
+    setVideoState("loading");
     setTestimonies([]);
     setDailyScripture(null);
-    setActiveTab("flyer");
   };
 
   useEffect(() => {
@@ -535,8 +368,7 @@ export default function AdminPage() {
     const expire = () => {
       localStorage.removeItem("admin_token");
       setToken(null);
-      setContent(null);
-      setPrayers([]);
+      setVideoState("loading");
       setTestimonies([]);
       setMessagingSubscribers([]);
       setDailyScripture(null);
@@ -562,15 +394,41 @@ export default function AdminPage() {
   // DATA LOADING
   // ═══════════════════════════════════════════════════════════════════════════
 
+  // Load the archive independently so an unavailable tool cannot block editing it.
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = window.setTimeout(async () => {
+      setVideoState("loading");
+      setVideosChanged(false);
+      try {
+        const response = await fetch("/api/content?admin=1", {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+          signal,
+        });
+        if (!response.ok) throw new Error("Could not load videos");
+        const content = await response.json();
+        if (signal.aborted) return;
+        if (!Array.isArray(content.youtubeVideos)) throw new Error("Invalid video archive");
+        setYoutubeVideos(content.youtubeVideos);
+        setVideoState("ready");
+      } catch {
+        if (!signal.aborted) setVideoState("failed");
+      }
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [token]);
+
   const loadAllData = useCallback(
     async (t: string) => {
       try {
-        const [contentRes, prayersRes, testimoniesRes, scriptureRes, insightsRes, subscribersRes, blastLogsRes] =
+        const [testimoniesRes, scriptureRes, insightsRes, subscribersRes, blastLogsRes] =
           await Promise.all([
-            fetch("/api/content?admin=1", {
-              headers: { Authorization: `Bearer ${t}` },
-            }),
-            fetch("/api/prayers"),
             fetch("/api/testimonies", {
               headers: { Authorization: `Bearer ${t}` },
             }),
@@ -585,37 +443,6 @@ export default function AdminPage() {
               headers: { Authorization: `Bearer ${t}` },
             }),
           ]);
-
-        if (contentRes.ok) {
-          const c = await contentRes.json();
-          setContent(c);
-          // Populate This Sunday form
-          setSundayDate(c.thisSunday?.date || getNextSunday());
-          setSundayTitle(c.thisSunday?.title || "");
-          setSundayScripture(c.thisSunday?.scripture || "");
-          setSundayDescription(c.thisSunday?.description || "");
-          setSundayMeetLink(c.googleMeetLink || "");
-          // Populate YouTube videos
-          setYoutubeVideos(c.youtubeVideos || []);
-          // Populate Settings
-          setSettingsEmail(c.contactEmail || "");
-          setSettingsPhone(c.contactPhone || "");
-          setSettingsTiktok(c.socialLinks?.tiktok || "");
-          setSettingsInstagram(c.socialLinks?.instagram || "");
-          setSettingsYoutube(c.socialLinks?.youtube || "");
-          setSettingsFacebook(c.socialLinks?.facebook || "");
-          setSettingsDay(c.serviceSchedule?.dayOfWeek ?? 0);
-          setSettingsHour(c.serviceSchedule?.hour ?? 10);
-          setSettingsMinute(c.serviceSchedule?.minute ?? 0);
-          setSettingsTimezone(
-            c.serviceSchedule?.timezone || "America/New_York"
-          );
-        }
-
-        if (prayersRes.ok) {
-          const p = await prayersRes.json();
-          setPrayers(p.prayers || []);
-        }
 
         if (testimoniesRes.ok) {
           const t2 = await testimoniesRes.json();
@@ -668,89 +495,6 @@ export default function AdminPage() {
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // TAB 1: THIS SUNDAY — SAVE
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  const generateSermonBanner = async (title: string, scripture: string) => {
-    if (!token || !title.trim()) return;
-    setIsGeneratingBanner(true);
-    setSermonBanner(null);
-    try {
-      const res = await fetch("/api/sermon-banner", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ title, scripture }),
-      });
-
-      const data = await res.json();
-      if (res.ok && data.image) {
-        setSermonBanner(data.image);
-        setSermonBannerMime(data.mimeType);
-      } else {
-        showToast(data.error || "Banner generation failed.", "error");
-      }
-    } catch {
-      showToast("Failed to generate banner.", "error");
-    }
-    setIsGeneratingBanner(false);
-  };
-
-  const handleDownloadBanner = () => {
-    if (!sermonBanner || !sermonBannerMime) return;
-    const ext = sermonBannerMime.includes("png") ? "png" : "jpg";
-    const link = document.createElement("a");
-    link.href = `data:${sermonBannerMime};base64,${sermonBanner}`;
-    link.download = `LIFE-Ministry-Sermon-Banner.${ext}`;
-    link.click();
-  };
-
-  const handleSaveThisSunday = async () => {
-    if (!token) return;
-    setIsSavingSunday(true);
-    try {
-      const res = await fetch("/api/content", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          thisSunday: {
-            date: sundayDate,
-            title: sundayTitle,
-            scripture: sundayScripture,
-            description: sundayDescription,
-          },
-          weeklyMessage: {
-            title: sundayTitle,
-            scripture: sundayScripture,
-            description: sundayDescription,
-          },
-          googleMeetLink: sundayMeetLink,
-        }),
-      });
-
-      if (res.ok) {
-        const updated = await res.json();
-        setContent(updated);
-        showToast("This Sunday updated successfully!", "success");
-        // Auto-generate sermon banner
-        if (sundayTitle.trim()) {
-          generateSermonBanner(sundayTitle, sundayScripture);
-        }
-      } else {
-        showToast("Failed to save. Please try again.", "error");
-      }
-    } catch {
-      showToast("Connection error. Please try again.", "error");
-    }
-    setIsSavingSunday(false);
-  };
-
-  // ═══════════════════════════════════════════════════════════════════════════
   // TAB 2: DAILY SCRIPTURE — SAVE
   // ═══════════════════════════════════════════════════════════════════════════
 
@@ -800,6 +544,7 @@ export default function AdminPage() {
       date: newVideoDate || new Date().toISOString().split("T")[0],
       scripture: newVideoScripture.trim(),
     };
+    setVideosChanged(true);
     setYoutubeVideos((prev) => [video, ...prev]);
     setNewVideoUrl("");
     setNewVideoTitle("");
@@ -808,11 +553,12 @@ export default function AdminPage() {
   };
 
   const handleDeleteVideo = (id: string) => {
+    setVideosChanged(true);
     setYoutubeVideos((prev) => prev.filter((v) => v.id !== id));
   };
 
   const handleSaveVideos = async () => {
-    if (!token) return;
+    if (!token || videoState !== "ready" || !videosChanged || isSavingVideos) return;
     setIsSavingVideos(true);
     try {
       const res = await fetch("/api/content", {
@@ -825,11 +571,10 @@ export default function AdminPage() {
       });
 
       if (res.ok) {
-        const updated = await res.json();
-        setContent(updated);
+        setVideosChanged(false);
         showToast("Past lessons saved!", "success");
       } else {
-        showToast("Failed to save lessons.", "error");
+        showToast("Could not save videos. Check the links and try again.", "error");
       }
     } catch {
       showToast("Connection error.", "error");
@@ -926,31 +671,6 @@ export default function AdminPage() {
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // TAB 5: PRAYERS — DELETE
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  const handleDeletePrayer = async (id: string) => {
-    if (!token) return;
-    setIsDeletingPrayer(id);
-    try {
-      const res = await fetch(`/api/prayers?id=${id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (res.ok) {
-        setPrayers((prev) => prev.filter((p) => p.id !== id));
-        showToast("Prayer removed.", "success");
-      } else {
-        showToast("Failed to delete prayer.", "error");
-      }
-    } catch {
-      showToast("Connection error.", "error");
-    }
-    setIsDeletingPrayer(null);
-  };
-
-  // ═══════════════════════════════════════════════════════════════════════════
   // TAB 6: TESTIMONIES — APPROVE / DELETE
   // ═══════════════════════════════════════════════════════════════════════════
 
@@ -1003,51 +723,6 @@ export default function AdminPage() {
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // TAB 7: SETTINGS — SAVE
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  const handleSaveSettings = async () => {
-    if (!token) return;
-    setIsSavingSettings(true);
-    try {
-      const res = await fetch("/api/content", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          contactEmail: settingsEmail,
-          contactPhone: settingsPhone,
-          socialLinks: {
-            tiktok: settingsTiktok,
-            instagram: settingsInstagram,
-            youtube: settingsYoutube,
-            facebook: settingsFacebook,
-          },
-          serviceSchedule: {
-            dayOfWeek: settingsDay,
-            hour: settingsHour,
-            minute: settingsMinute,
-            timezone: settingsTimezone,
-          },
-        }),
-      });
-
-      if (res.ok) {
-        const updated = await res.json();
-        setContent(updated);
-        showToast("Settings saved!", "success");
-      } else {
-        showToast("Failed to save settings.", "error");
-      }
-    } catch {
-      showToast("Connection error.", "error");
-    }
-    setIsSavingSettings(false);
-  };
-
-  // ═══════════════════════════════════════════════════════════════════════════
   // TAB 8: INSIGHTS — DELETE
   // ═══════════════════════════════════════════════════════════════════════════
 
@@ -1070,51 +745,6 @@ export default function AdminPage() {
       showToast("Connection error.", "error");
     }
     setIsDeletingInsight(null);
-  };
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // PRAYER EDIT — SAVE
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  const openEditPrayer = (prayer: Prayer) => {
-    setEditingPrayer(prayer);
-    setEditPrayerName(prayer.name);
-    setEditPrayerRequest(prayer.request);
-    setEditPrayerAnonymous(prayer.isAnonymous);
-  };
-
-  const handleSavePrayerEdit = async () => {
-    if (!token || !editingPrayer) return;
-    setIsSavingPrayer(true);
-    try {
-      const res = await fetch("/api/prayers", {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          id: editingPrayer.id,
-          name: editPrayerAnonymous ? "Anonymous" : editPrayerName,
-          request: editPrayerRequest,
-          isAnonymous: editPrayerAnonymous,
-        }),
-      });
-
-      if (res.ok) {
-        const updated = await res.json();
-        setPrayers((prev) =>
-          prev.map((p) => (p.id === editingPrayer.id ? { ...p, ...updated } : p))
-        );
-        setEditingPrayer(null);
-        showToast("Prayer updated successfully!", "success");
-      } else {
-        showToast("Failed to update prayer.", "error");
-      }
-    } catch {
-      showToast("Connection error.", "error");
-    }
-    setIsSavingPrayer(false);
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1343,102 +973,17 @@ export default function AdminPage() {
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // TAB CONFIG
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "daily-scripture", label: "Daily Scripture" },
-    { id: "past-lessons", label: "Past Lessons" },
-    { id: "flyer", label: "Flyer Generator" },
-    { id: "testimonies", label: "Testimonies" },
-    { id: "insights", label: "Insights" },
-    { id: "messaging", label: "Messaging" },
-  ];
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // LOADING SCREEN
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-[#f0f4f8] flex items-center justify-center pt-20">
-        <div className="flex flex-col items-center gap-4">
-          <div className="animate-pulse-soft">
-            <WaterCrossLogo size={48} />
-          </div>
-          <p className="text-[#4a6580] text-sm font-body">Loading...</p>
-        </div>
-      </div>
-    );
+  // Service details now belong to the weekly gathering editor.
+  if (["this-sunday", "this-wednesday", "weekly-message", "settings"].includes(requestedTab ?? "")) {
+    redirect("/admin");
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // AUTH SCREEN
-  // ═══════════════════════════════════════════════════════════════════════════
-
+  if (isLoading) return <LoadingAdmin />;
   if (!token) {
-    return (
-      <div className="min-h-screen bg-[#f0f4f8] flex items-center justify-center px-4">
-        <div className="w-full max-w-sm">
-          <Card className="shadow-md border-0">
-            <CardContent className="pt-8 pb-8 text-center">
-              <div className="flex justify-center mb-4">
-                <WaterCrossLogo size={60} />
-              </div>
-              <h1 className="font-display text-2xl font-bold text-[#0a1a2f] mb-1">
-                Admin Dashboard
-              </h1>
-              <p className="text-sm font-body text-[#4a6580] mb-6">
-                L.I.F.E. Ministry Management
-              </p>
-
-              <form onSubmit={handleLogin} className="space-y-4">
-                <div>
-                  <Input
-                    type="password"
-                    placeholder="Enter password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="h-11 px-4 font-body"
-                    autoFocus
-                  />
-                </div>
-
-                {loginError && (
-                  <p className="text-sm font-body text-red-600 bg-red-50 px-3 py-2 rounded-lg">
-                    {loginError}
-                  </p>
-                )}
-
-                <Button
-                  type="submit"
-                  disabled={isLoggingIn || !password}
-                  className="w-full h-11 bg-[#1a6fb5] hover:bg-[#155d99] text-white font-semibold font-body"
-                  size="lg"
-                >
-                  {isLoggingIn ? (
-                    <>
-                      <Spinner />
-                      Signing in...
-                    </>
-                  ) : (
-                    "Sign In"
-                  )}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    );
+    return <AdminLogin error={loginError} password={password} setPassword={setPassword} submitting={isLoggingIn} login={handleLogin} />;
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // DASHBOARD
-  // ═══════════════════════════════════════════════════════════════════════════
 
   return (
-    <div className="min-h-screen bg-[#f0f4f8] pt-16">
+    <div className={`tide-page ${styles.tools}`}>
       {/* Toast */}
       {toast && (
         <Toast
@@ -1448,324 +993,30 @@ export default function AdminPage() {
         />
       )}
 
-      {/* ─── Top Header Bar ──────────────────────────────────────────────────── */}
-      <header className="bg-white border-b border-border sticky top-[64px] z-40 shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
-          <div className="flex items-center justify-between h-14">
-            <div className="flex items-center gap-3">
-              <h1 className="font-display text-lg font-bold text-[#0a1a2f] leading-tight">
-                Admin Dashboard
-              </h1>
-            </div>
-
-            <Button
-              variant="ghost"
-              onClick={handleLogout}
-              className="text-sm font-body text-[#4a6580] hover:text-red-600 hover:bg-red-50"
-            >
-              Sign Out
-            </Button>
-          </div>
-        </div>
+      <header className={styles.title}>
+        <h1>Ministry tools</h1>
+        <Button variant="outline" onClick={handleLogout}>Sign out</Button>
       </header>
-
-      {/* ─── Tab Navigation + Content ─────────────────────────────────────────── */}
       <Tabs
         value={activeTab}
-        onValueChange={(val) => setActiveTab(val as Tab)}
-        className="w-full"
+        onValueChange={(tab) => window.history.replaceState(null, "", `/admin/legacy?tab=${tab}`)}
+        className={styles.layout}
       >
-        <nav className="bg-white border-b border-border sticky top-[120px] z-30 shadow-sm">
-          <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
-            <TabsList variant="line" className="w-full justify-start h-auto py-0 overflow-x-auto">
-              {tabs.map((tab) => (
-                <TabsTrigger
-                  key={tab.id}
-                  value={tab.id}
-                  className="px-4 py-3 text-sm font-body font-medium whitespace-nowrap data-active:text-[#1a6fb5]"
-                >
-                  {tab.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
+        <nav aria-label="Ministry tools">
+          <TabsList className={styles.nav}>
+            {tabs.map((tab) => (
+              <TabsTrigger key={tab.id} value={tab.id}>{tab.label}</TabsTrigger>
+            ))}
+          </TabsList>
         </nav>
-
-        {/* ─── Tab Content ─────────────────────────────────────────────────────── */}
-        <main className="max-w-5xl mx-auto px-6 sm:px-8 lg:px-12 py-10">
-          <div className="min-h-[60vh]">
-            {/* ═════════════════════════════════════════════════════════════════
-                TAB 1: THIS SUNDAY
-                ═════════════════════════════════════════════════════════════════ */}
-            <TabsContent value="this-sunday">
-              <div className="space-y-6 animate-fade-in">
-                <div>
-                  <h2 className="text-xl font-display font-semibold text-[#0a1a2f] mb-1">
-                    This Sunday
-                  </h2>
-                  <p className="text-sm font-body text-[#4a6580] mb-2">
-                    Update the details for this week&apos;s service.
-                  </p>
-                  <Badge variant="secondary" className="font-body text-xs">
-                    This content appears on your homepage and Watch page.
-                  </Badge>
-                </div>
-
-                <Card className="shadow-sm border-0">
-                  <CardContent className="pt-6">
-                    <div className="space-y-5">
-                      {/* Date */}
-                      <div>
-                        <label className={labelClass}>Service Date</label>
-                        <Input
-                          type="date"
-                          value={sundayDate}
-                          onChange={(e) => setSundayDate(e.target.value)}
-                          className="h-11 px-4 font-body"
-                        />
-                        {sundayDate && (
-                          <p className="text-xs font-body text-[#4a6580] mt-1">
-                            {formatDate(sundayDate)}
-                          </p>
-                        )}
-                      </div>
-
-                      <Separator />
-
-                      {/* Title */}
-                      <div>
-                        <label className={labelClass}>Sermon Title</label>
-                        <Input
-                          type="text"
-                          value={sundayTitle}
-                          onChange={(e) =>
-                            setSundayTitle(e.target.value.slice(0, 60))
-                          }
-                          maxLength={60}
-                          placeholder="Walking in the Light"
-                          className="h-11 px-4 font-body"
-                        />
-                        <CharCounter current={sundayTitle.length} max={60} />
-                      </div>
-
-                      {/* Scripture */}
-                      <div>
-                        <label className={labelClass}>Scripture Reference</label>
-                        <Input
-                          type="text"
-                          value={sundayScripture}
-                          onChange={(e) =>
-                            setSundayScripture(e.target.value.slice(0, 40))
-                          }
-                          maxLength={40}
-                          placeholder="John 8:12"
-                          className="h-11 px-4 font-body"
-                        />
-                        <CharCounter current={sundayScripture.length} max={40} />
-                      </div>
-
-                      {/* Description */}
-                      <div>
-                        <label className={labelClass}>Description</label>
-                        <Textarea
-                          rows={6}
-                          value={sundayDescription}
-                          onChange={(e) =>
-                            setSundayDescription(e.target.value.slice(0, 300))
-                          }
-                          maxLength={300}
-                          placeholder="Write about this Sunday's message..."
-                          className="px-4 py-3 font-body resize-y"
-                        />
-                        <CharCounter current={sundayDescription.length} max={300} />
-                      </div>
-
-                      <Separator />
-
-                      {/* Google Meet Link */}
-                      <div>
-                        <label className={labelClass}>Google Meet Link</label>
-                        <Input
-                          type="text"
-                          value={sundayMeetLink}
-                          onChange={(e) => setSundayMeetLink(e.target.value)}
-                          placeholder="https://meet.google.com/xxx-xxx-xxx"
-                          className="h-11 px-4 font-body"
-                        />
-                        <p className="text-xs font-body text-[#4a6580] mt-1">
-                          Members will use this link to join the live service.
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Save Button */}
-                    <div className="mt-8 flex justify-end">
-                      <Button
-                        onClick={handleSaveThisSunday}
-                        disabled={isSavingSunday}
-                        className="h-11 px-8 bg-[#1a6fb5] hover:bg-[#155d99] text-white font-semibold font-body"
-                        size="lg"
-                      >
-                        {isSavingSunday ? (
-                          <>
-                            <Spinner />
-                            Saving...
-                          </>
-                        ) : (
-                          "Save This Sunday"
-                        )}
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                {/* Preview */}
-                {(sundayTitle || sundayScripture) && (
-                  <Card className="shadow-sm border border-[#1a6fb5]/20">
-                    <CardHeader>
-                      <Badge variant="outline" className="w-fit font-body text-xs text-[#1a6fb5] border-[#1a6fb5]/30">
-                        Preview
-                      </Badge>
-                    </CardHeader>
-                    <CardContent>
-                      <h3 className="font-display text-xl font-bold text-[#0a1a2f]">
-                        {sundayTitle || "Untitled"}
-                      </h3>
-                      <p className="text-sm font-body text-[#1a6fb5] font-medium mt-1">
-                        {sundayScripture}
-                      </p>
-                      {sundayDescription && (
-                        <p className="text-sm font-body text-[#4a6580] mt-3 leading-relaxed">
-                          {sundayDescription}
-                        </p>
-                      )}
-                      {sundayDate && (
-                        <p className="text-xs font-body text-[#4a6580] mt-3">
-                          {formatDate(sundayDate)}
-                        </p>
-                      )}
-                    </CardContent>
-                  </Card>
-                )}
-
-                {/* Sermon Banner */}
-                <Card className="shadow-sm border-0">
-                  <CardHeader>
-                    <div className="flex items-center justify-between w-full">
-                      <div>
-                        <CardTitle className="font-display text-[#0a1a2f] text-lg">
-                          Sermon Banner
-                        </CardTitle>
-                        <p className="text-xs font-body text-[#4a6580] mt-1">
-                          Auto-generated when you save. Download to share on social media.
-                        </p>
-                      </div>
-                      {sundayTitle.trim() && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="font-body text-xs shrink-0"
-                          onClick={() =>
-                            generateSermonBanner(sundayTitle, sundayScripture)
-                          }
-                          disabled={isGeneratingBanner}
-                        >
-                          {isGeneratingBanner ? (
-                            <>
-                              <Spinner />
-                              Generating...
-                            </>
-                          ) : sermonBanner ? (
-                            "Regenerate"
-                          ) : (
-                            "Generate Banner"
-                          )}
-                        </Button>
-                      )}
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    {isGeneratingBanner && !sermonBanner && (
-                      <div className="flex items-center justify-center py-16 text-[#4a6580] font-body">
-                        <div className="text-center">
-                          <Spinner className="h-8 w-8 mx-auto mb-3" />
-                          <p className="text-sm">Creating your sermon banner...</p>
-                        </div>
-                      </div>
-                    )}
-
-                    {sermonBanner && sermonBannerMime && (
-                      <div className="space-y-3">
-                        <div className="rounded-xl overflow-hidden border border-gray-100">
-                          <Image
-                            src={`data:${sermonBannerMime};base64,${sermonBanner}`}
-                            alt="Sermon banner"
-                            width={800}
-                            height={450}
-                            className="w-full"
-                            unoptimized
-                          />
-                        </div>
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            className="h-9 px-5 bg-[#1a6fb5] hover:bg-[#155d99] text-white font-body text-sm"
-                            onClick={handleDownloadBanner}
-                          >
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                            </svg>
-                            Download Banner
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-9 font-body text-sm"
-                            onClick={() =>
-                              generateSermonBanner(sundayTitle, sundayScripture)
-                            }
-                            disabled={isGeneratingBanner}
-                          >
-                            {isGeneratingBanner ? (
-                              <>
-                                <Spinner />
-                                Regenerating...
-                              </>
-                            ) : (
-                              "Try Another"
-                            )}
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-
-                    {!sermonBanner && !isGeneratingBanner && (
-                      <div className="text-center py-10 text-[#4a6580] font-body">
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 mx-auto mb-2 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A2.25 2.25 0 0022.5 18.75V5.25A2.25 2.25 0 0020.25 3H3.75A2.25 2.25 0 001.5 5.25v13.5A2.25 2.25 0 003.75 21z" />
-                        </svg>
-                        <p className="text-sm">
-                          {sundayTitle.trim()
-                            ? "Save your sermon details above to auto-generate a banner."
-                            : "Enter a sermon title above first."}
-                        </p>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              </div>
-            </TabsContent>
-
-            {/* ═════════════════════════════════════════════════════════════════
-                TAB 2: DAILY SCRIPTURE
-                ═════════════════════════════════════════════════════════════════ */}
+        <div className={styles.panel}>
             <TabsContent value="daily-scripture">
               <div className="space-y-6 animate-fade-in">
                 <div>
-                  <h2 className="text-xl font-display font-semibold text-[#0a1a2f] mb-1">
+                  <h2 className="text-xl font-display font-semibold text-[#102c34] mb-1">
                     Daily Scripture
                   </h2>
-                  <p className="text-sm font-body text-[#4a6580] mb-6">
+                  <p className="text-sm font-body text-[#455e60] mb-6">
                     View today&apos;s auto-generated scripture or override it with
                     your own.
                   </p>
@@ -1775,7 +1026,7 @@ export default function AdminPage() {
                 {dailyScripture && dailyScripture.verse && (
                   <Card className="shadow-sm border-0">
                     <CardHeader>
-                      <div className="flex items-start justify-between w-full">
+                      <div className="flex flex-wrap items-start justify-between gap-2 w-full">
                         <Badge variant="secondary" className="font-body text-xs">
                           Today&apos;s Scripture
                         </Badge>
@@ -1787,17 +1038,17 @@ export default function AdminPage() {
                       </div>
                     </CardHeader>
                     <CardContent>
-                      <blockquote className="font-display text-lg text-[#0a1a2f] italic leading-relaxed mb-3">
+                      <blockquote className="font-display text-lg text-[#102c34] italic leading-relaxed mb-3">
                         &ldquo;{dailyScripture.verse}&rdquo;
                       </blockquote>
-                      <p className="text-sm font-body text-[#1a6fb5] font-semibold mb-2">
+                      <p className="text-sm font-body text-[#13585b] font-semibold mb-2">
                         {dailyScripture.reference}
                       </p>
-                      <p className="text-sm font-body text-[#4a6580] leading-relaxed">
+                      <p className="text-sm font-body text-[#455e60] leading-relaxed">
                         {dailyScripture.reflection}
                       </p>
                       <Separator className="my-4" />
-                      <p className="text-xs font-body text-[#4a6580]">
+                      <p className="text-xs font-body text-[#455e60]">
                         Generated: {formatTimestamp(dailyScripture.generatedAt)}
                       </p>
                     </CardContent>
@@ -1807,19 +1058,21 @@ export default function AdminPage() {
                 {/* Override Toggle */}
                 <Card className="shadow-sm border-0">
                   <CardContent className="pt-6">
-                    <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center justify-between gap-3 mb-4">
                       <div>
-                        <p className="font-semibold font-body text-[#0a1a2f] text-sm">
+                        <p className="font-semibold font-body text-[#102c34] text-sm">
                           Override with custom scripture
                         </p>
-                        <p className="text-xs font-body text-[#4a6580] mt-0.5">
+                        <p className="text-xs font-body text-[#455e60] mt-0.5">
                           Replace the AI-generated scripture for today
                         </p>
                       </div>
                       <button
+                        aria-label="Override with custom scripture"
+                        aria-pressed={scriptureOverride}
                         onClick={() => setScriptureOverride(!scriptureOverride)}
-                        className={`relative w-12 h-6 rounded-full transition-colors ${
-                          scriptureOverride ? "bg-[#1a6fb5]" : "bg-gray-300"
+                        className={`relative shrink-0 w-12 h-6 rounded-full transition-colors ${
+                          scriptureOverride ? "bg-[#13585b]" : "bg-gray-300"
                         }`}
                       >
                         <span
@@ -1833,8 +1086,8 @@ export default function AdminPage() {
                     {scriptureOverride && (
                       <div className="space-y-4 pt-4 border-t border-border">
                         <div>
-                          <label className={labelClass}>Verse Text</label>
-                          <Textarea
+                          <label htmlFor="customVerse" className={labelClass}>Verse Text</label>
+                          <Textarea id="customVerse"
                             rows={3}
                             value={customVerse}
                             onChange={(e) => setCustomVerse(e.target.value)}
@@ -1843,8 +1096,8 @@ export default function AdminPage() {
                           />
                         </div>
                         <div>
-                          <label className={labelClass}>Reference</label>
-                          <Input
+                          <label htmlFor="customReference" className={labelClass}>Reference</label>
+                          <Input id="customReference"
                             type="text"
                             value={customReference}
                             onChange={(e) => setCustomReference(e.target.value)}
@@ -1853,8 +1106,8 @@ export default function AdminPage() {
                           />
                         </div>
                         <div>
-                          <label className={labelClass}>Reflection</label>
-                          <Input
+                          <label htmlFor="customReflection" className={labelClass}>Reflection</label>
+                          <Input id="customReflection"
                             type="text"
                             value={customReflection}
                             onChange={(e) => setCustomReflection(e.target.value)}
@@ -1863,8 +1116,8 @@ export default function AdminPage() {
                           />
                         </div>
 
-                        <div className="flex items-center justify-between pt-2">
-                          <p className="text-xs font-body text-[#4a6580]">
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                          <p className="text-xs font-body text-[#455e60]">
                             Leave empty to use AI-generated scripture tomorrow.
                           </p>
                           <Button
@@ -1875,7 +1128,7 @@ export default function AdminPage() {
                               !customReference.trim() ||
                               !customReflection.trim()
                             }
-                            className="bg-[#1a6fb5] hover:bg-[#155d99] text-white font-semibold font-body"
+                            className="bg-[#13585b] hover:bg-[#0d4446] text-white font-semibold font-body"
                             size="lg"
                           >
                             {isSavingScripture ? (
@@ -1901,144 +1154,149 @@ export default function AdminPage() {
             <TabsContent value="past-lessons">
               <div className="space-y-6 animate-fade-in">
                 <div>
-                  <h2 className="text-xl font-display font-semibold text-[#0a1a2f] mb-1">
-                    Past Lessons
+                  <h2 className="text-xl font-display font-semibold text-[#102c34] mb-1">
+                    Messages &amp; media
                   </h2>
-                  <p className="text-sm font-body text-[#4a6580] mb-6">
-                    Manage YouTube video links for past sermons and Bible studies.
+                  <p className="text-sm font-body text-[#455e60] mb-6">
+                    Add or remove past sermons and Bible studies, then save the list.
+                    For this week’s message or Meet link, <Link className="font-semibold underline underline-offset-4" href="/admin">edit a gathering</Link>.
                   </p>
                 </div>
 
-                {/* Add Video Form */}
-                <Card className="shadow-sm border-0">
-                  <CardHeader>
-                    <CardTitle className="font-display text-[#0a1a2f]">Add New Video</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="sm:col-span-2">
-                        <label className={labelClass}>YouTube URL</label>
-                        <Input
-                          type="text"
-                          value={newVideoUrl}
-                          onChange={(e) => setNewVideoUrl(e.target.value)}
-                          placeholder="https://youtube.com/watch?v=..."
-                          className="h-11 px-4 font-body"
-                        />
-                      </div>
-                      <div>
-                        <label className={labelClass}>Title</label>
-                        <Input
-                          type="text"
-                          value={newVideoTitle}
-                          onChange={(e) => setNewVideoTitle(e.target.value)}
-                          placeholder="Walking in the Light"
-                          className="h-11 px-4 font-body"
-                        />
-                      </div>
-                      <div>
-                        <label className={labelClass}>Date</label>
-                        <Input
-                          type="date"
-                          value={newVideoDate}
-                          onChange={(e) => setNewVideoDate(e.target.value)}
-                          className="h-11 px-4 font-body"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className={labelClass}>
-                          Scripture Reference{" "}
-                          <span className="text-[#4a6580] font-normal">
-                            (optional)
-                          </span>
-                        </label>
-                        <Input
-                          type="text"
-                          value={newVideoScripture}
-                          onChange={(e) => setNewVideoScripture(e.target.value)}
-                          placeholder="John 8:12"
-                          className="h-11 px-4 font-body"
-                        />
-                      </div>
-                    </div>
-                    <div className="mt-4 flex justify-end">
-                      <Button
-                        onClick={handleAddVideo}
-                        className="bg-[#0a1a2f] hover:bg-[#0a1a2f]/80 text-white font-semibold font-body"
-                      >
-                        Add Video
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                {/* Video List */}
-                {youtubeVideos.length > 0 ? (
-                  <div className="space-y-3">
-                    {youtubeVideos.map((video) => (
-                      <Card key={video.id} className="shadow-sm border-0">
-                        <CardContent className="py-4">
-                          <div className="flex items-center justify-between gap-4">
-                            <div className="flex-1 min-w-0">
-                              <p className="font-semibold font-body text-[#0a1a2f] text-sm truncate">
-                                {video.title}
-                              </p>
-                              <div className="flex items-center gap-3 mt-1">
-                                {video.date && (
-                                  <span className="text-xs font-body text-[#4a6580]">
-                                    {formatDate(video.date)}
-                                  </span>
-                                )}
-                                {video.scripture && (
-                                  <Badge variant="secondary" className="font-body text-xs">
-                                    {video.scripture}
-                                  </Badge>
-                                )}
-                              </div>
-                              <p className="text-xs font-body text-[#4a6580] mt-0.5 truncate">
-                                {video.url}
-                              </p>
+                {videoState === "loading" ? <p role="status">Loading videos…</p>
+                  : videoState === "failed" ? (
+                    <div role="alert">Videos couldn’t load. Reload the page before editing.</div>
+                  ) : (
+                    <>
+                      {/* Add Video Form */}
+                      <Card className="shadow-sm border-0">
+                        <CardHeader>
+                          <CardTitle className="font-display text-[#102c34]">Add New Video</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="sm:col-span-2">
+                              <label htmlFor="newVideoUrl" className={labelClass}>YouTube URL</label>
+                              <Input id="newVideoUrl"
+                                type="text"
+                                value={newVideoUrl}
+                                onChange={(e) => setNewVideoUrl(e.target.value)}
+                                placeholder="https://youtube.com/watch?v=..."
+                                className="h-11 px-4 font-body"
+                              />
                             </div>
+                            <div>
+                              <label htmlFor="newVideoTitle" className={labelClass}>Title</label>
+                              <Input id="newVideoTitle"
+                                type="text"
+                                value={newVideoTitle}
+                                onChange={(e) => setNewVideoTitle(e.target.value)}
+                                placeholder="Walking in the Light"
+                                className="h-11 px-4 font-body"
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor="newVideoDate" className={labelClass}>Date</label>
+                              <Input id="newVideoDate"
+                                type="date"
+                                value={newVideoDate}
+                                onChange={(e) => setNewVideoDate(e.target.value)}
+                                className="h-11 px-4 font-body"
+                              />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <label htmlFor="newVideoScripture" className={labelClass}>
+                                Scripture Reference{" "}
+                                <span className="text-[#455e60] font-normal">
+                                  (optional)
+                                </span>
+                              </label>
+                              <Input id="newVideoScripture"
+                                type="text"
+                                value={newVideoScripture}
+                                onChange={(e) => setNewVideoScripture(e.target.value)}
+                                placeholder="John 8:12"
+                                className="h-11 px-4 font-body"
+                              />
+                            </div>
+                          </div>
+                          <div className="mt-4 flex justify-end">
                             <Button
-                              variant="destructive"
-                              size="icon"
-                              onClick={() => handleDeleteVideo(video.id)}
-                              title="Remove video"
+                              disabled={isSavingVideos}
+                              onClick={handleAddVideo}
+                              className="bg-[#102c34] hover:bg-[#102c34]/80 text-white font-semibold font-body"
                             >
-                              <TrashIcon />
+                              Add Video
                             </Button>
                           </div>
                         </CardContent>
                       </Card>
-                    ))}
 
-                    <div className="flex justify-end pt-2">
-                      <Button
-                        onClick={handleSaveVideos}
-                        disabled={isSavingVideos}
-                        className="h-11 px-8 bg-[#1a6fb5] hover:bg-[#155d99] text-white font-semibold font-body"
-                        size="lg"
-                      >
-                        {isSavingVideos ? (
-                          <>
-                            <Spinner />
-                            Saving...
-                          </>
-                        ) : (
-                          "Save All Videos"
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <Card className="shadow-sm border-0">
-                    <CardContent className="text-center py-12">
-                      <p className="text-[#4a6580] text-sm font-body">
-                        No past lessons yet. Add your first video above.
-                      </p>
-                    </CardContent>
-                  </Card>
-                )}
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-sm" role="status">{videosChanged ? "You have unsaved changes." : ""}</p>
+                        <Button
+                          onClick={handleSaveVideos}
+                          disabled={!videosChanged || isSavingVideos}
+                          className="bg-[#13585b] hover:bg-[#0d4446] text-white font-semibold font-body"
+                        >
+                          {isSavingVideos ? <><Spinner /> Saving…</> : "Save All Videos"}
+                        </Button>
+                      </div>
+
+                      {/* Video List */}
+                      {youtubeVideos.length > 0 ? (
+                        <div className="space-y-3">
+                          {youtubeVideos.map((video) => (
+                            <Card key={video.id} className="shadow-sm border-0">
+                              <CardContent className="py-4">
+                                <div className="flex items-center justify-between gap-4">
+                                  <div className="flex-1 min-w-0">
+                                    <p className="font-semibold font-body text-[#102c34] text-sm truncate">
+                                      {video.title}
+                                    </p>
+                                    <div className="flex flex-wrap items-center gap-3 mt-1">
+                                      {video.date && (
+                                        <span className="text-xs font-body text-[#455e60]">
+                                          {formatDate(video.date)}
+                                        </span>
+                                      )}
+                                      {video.scripture && (
+                                        <Badge variant="secondary" className="font-body text-xs">
+                                          {video.scripture}
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    <p className="text-xs font-body text-[#455e60] mt-0.5 truncate">
+                                      {video.url}
+                                    </p>
+                                  </div>
+                                  <Button
+                                    variant="destructive"
+                                    size="icon"
+                                    disabled={isSavingVideos}
+                                    onClick={() => handleDeleteVideo(video.id)}
+                                    title="Remove video"
+                                  >
+                                    <TrashIcon />
+                                  </Button>
+                                </div>
+                              </CardContent>
+                            </Card>
+                          ))}
+
+
+                        </div>
+                      ) : (
+                        <Card className="shadow-sm border-0">
+                          <CardContent className="text-center py-12">
+                            <p className="text-[#455e60] text-sm font-body">
+                              No past lessons yet. Add your first video above.
+                            </p>
+                          </CardContent>
+                        </Card>
+                      )}
+                    </>
+                  )}
               </div>
             </TabsContent>
 
@@ -2047,12 +1305,12 @@ export default function AdminPage() {
                 ═════════════════════════════════════════════════════════════════ */}
             <TabsContent value="flyer">
               <div className="space-y-6 animate-fade-in">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-xl font-display font-semibold text-[#0a1a2f] mb-1">
+                    <h2 className="text-xl font-display font-semibold text-[#102c34] mb-1">
                       Flyer Generator
                     </h2>
-                    <p className="text-sm font-body text-[#4a6580]">
+                    <p className="text-sm font-body text-[#455e60]">
                       Describe the flyer you want and AI will create it. Edit by sending follow-up messages.
                     </p>
                   </div>
@@ -2073,10 +1331,10 @@ export default function AdminPage() {
                     {/* Messages Area */}
                     <div
                       ref={flyerScrollRef}
-                      className="space-y-4 max-h-[600px] overflow-y-auto mb-4 scroll-smooth"
+                      className="space-y-4 max-h-[55dvh] overflow-y-auto mb-4 scroll-smooth"
                     >
                       {flyerMessages.length === 0 && !isGeneratingFlyer && (
-                        <div className="text-center py-16 text-[#4a6580] font-body">
+                        <div className="text-center py-6 sm:py-14 text-[#455e60] font-body">
                           <div className="text-4xl mb-3 opacity-40">
                             <svg xmlns="http://www.w3.org/2000/svg" className="h-12 w-12 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                               <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A2.25 2.25 0 0022.5 18.75V5.25A2.25 2.25 0 0020.25 3H3.75A2.25 2.25 0 001.5 5.25v13.5A2.25 2.25 0 003.75 21z" />
@@ -2084,7 +1342,7 @@ export default function AdminPage() {
                           </div>
                           <p className="text-sm font-medium mb-1">No flyers yet</p>
                           <p className="text-xs max-w-sm mx-auto">
-                            Try: &ldquo;Easter Sunday celebration with sunrise and gold accents&rdquo; or &ldquo;Youth night flyer with modern design&rdquo;
+                            Try “An Easter Sunday celebration with a golden sunrise.”
                           </p>
                         </div>
                       )}
@@ -2093,13 +1351,13 @@ export default function AdminPage() {
                         <div key={i}>
                           {msg.role === "user" ? (
                             <div className="flex justify-end">
-                              <div className="bg-[#1a6fb5] text-white px-4 py-2.5 rounded-2xl rounded-br-md max-w-[80%] font-body text-sm">
+                              <div className="bg-[#13585b] text-white px-4 py-2.5 rounded-2xl rounded-br-md max-w-[80%] font-body text-sm">
                                 {msg.text}
                               </div>
                             </div>
                           ) : (
                             <div className="flex justify-start">
-                              <div className="bg-[#f0f7ff] rounded-2xl rounded-bl-md p-3 max-w-[90%]">
+                              <div className="bg-[#e4eeeb] rounded-2xl rounded-bl-md p-3 max-w-[90%]">
                                 {msg.image && msg.mimeType && (
                                   <div className="mb-3">
                                     <Image
@@ -2113,7 +1371,7 @@ export default function AdminPage() {
                                   </div>
                                 )}
                                 {msg.text && (
-                                  <p className="text-xs font-body text-[#4a6580] mb-2">
+                                  <p className="text-xs font-body text-[#455e60] mb-2">
                                     {msg.text}
                                   </p>
                                 )}
@@ -2121,7 +1379,7 @@ export default function AdminPage() {
                                   <div className="flex gap-2">
                                     <Button
                                       size="sm"
-                                      className="h-8 px-4 bg-[#1a6fb5] hover:bg-[#155d99] text-white font-body text-xs"
+                                      className="h-8 px-4 bg-[#13585b] hover:bg-[#0d4446] text-white font-body text-xs"
                                       onClick={() =>
                                         handleDownloadFlyer(msg.image!, msg.mimeType!)
                                       }
@@ -2141,8 +1399,8 @@ export default function AdminPage() {
 
                       {isGeneratingFlyer && (
                         <div className="flex justify-start">
-                          <div className="bg-[#f0f7ff] rounded-2xl rounded-bl-md px-5 py-4">
-                            <div className="flex items-center gap-2 text-[#4a6580] font-body text-sm">
+                          <div className="bg-[#e4eeeb] rounded-2xl rounded-bl-md px-5 py-4">
+                            <div className="flex items-center gap-2 text-[#455e60] font-body text-sm">
                               <Spinner />
                               <span>Creating your flyer...</span>
                             </div>
@@ -2154,6 +1412,7 @@ export default function AdminPage() {
                     {/* Input Bar */}
                     <div className="flex gap-2 items-end">
                       <Textarea
+                        aria-label="Flyer description"
                         value={flyerPrompt}
                         onChange={(e) => setFlyerPrompt(e.target.value)}
                         onKeyDown={(e) => {
@@ -2173,9 +1432,10 @@ export default function AdminPage() {
                         className="flex-1 px-4 py-3 font-body resize-none min-h-[44px] max-h-[120px]"
                       />
                       <Button
+                        aria-label="Generate flyer"
                         onClick={handleGenerateFlyer}
                         disabled={isGeneratingFlyer || !flyerPrompt.trim()}
-                        className="h-11 px-5 bg-[#1a6fb5] hover:bg-[#155d99] text-white font-semibold font-body shrink-0"
+                        className="h-11 px-5 bg-[#13585b] hover:bg-[#0d4446] text-white font-semibold font-body shrink-0"
                       >
                         {isGeneratingFlyer ? (
                           <Spinner />
@@ -2192,165 +1452,15 @@ export default function AdminPage() {
             </TabsContent>
 
             {/* ═════════════════════════════════════════════════════════════════
-                TAB 5: PRAYERS
-                ═════════════════════════════════════════════════════════════════ */}
-            <TabsContent value="prayers">
-              <div className="space-y-6 animate-fade-in">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h2 className="text-xl font-display font-semibold text-[#0a1a2f] mb-1">
-                      Prayer Requests
-                    </h2>
-                    <p className="text-sm font-body text-[#4a6580]">
-                      {prayers.length} prayer request
-                      {prayers.length !== 1 ? "s" : ""} from the community.
-                    </p>
-                  </div>
-                </div>
-
-                {prayers.length > 0 ? (
-                  <div className="space-y-3">
-                    {prayers.map((prayer) => (
-                      <Card key={prayer.id} className="shadow-sm border-0">
-                        <CardContent className="py-4">
-                          <div className="flex items-start justify-between gap-4">
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-2">
-                                <p className="font-semibold font-body text-[#0a1a2f] text-sm">
-                                  {prayer.name}
-                                </p>
-                                {prayer.isAnonymous && (
-                                  <Badge variant="secondary" className="font-body text-xs">
-                                    Anonymous
-                                  </Badge>
-                                )}
-                              </div>
-                              <p className="text-sm font-body text-[#4a6580] leading-relaxed">
-                                {prayer.request}
-                              </p>
-                              <div className="flex items-center gap-4 mt-3">
-                                <span className="text-xs font-body text-[#4a6580]">
-                                  {formatTimestamp(prayer.createdAt)}
-                                </span>
-                                <Badge variant="outline" className="font-body text-xs text-[#1a6fb5]">
-                                  {prayer.prayerCount} prayer
-                                  {prayer.prayerCount !== 1 ? "s" : ""}
-                                </Badge>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => openEditPrayer(prayer)}
-                                className="text-[#1a6fb5] hover:text-[#155d99] hover:bg-blue-50"
-                                title="Edit prayer request"
-                              >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                </svg>
-                              </Button>
-                              <Button
-                                variant="destructive"
-                                size="icon"
-                                onClick={() => handleDeletePrayer(prayer.id)}
-                                disabled={isDeletingPrayer === prayer.id}
-                                title="Delete prayer request"
-                              >
-                                {isDeletingPrayer === prayer.id ? (
-                                  <Spinner />
-                                ) : (
-                                  <TrashIcon />
-                                )}
-                              </Button>
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-                ) : (
-                  <Card className="shadow-sm border-0">
-                    <CardContent className="text-center py-12">
-                      <p className="text-[#4a6580] text-sm font-body">
-                        No prayer requests yet.
-                      </p>
-                    </CardContent>
-                  </Card>
-                )}
-
-                {/* Prayer Edit Dialog */}
-                <Dialog open={!!editingPrayer} onOpenChange={(open) => { if (!open) setEditingPrayer(null); }}>
-                  <DialogContent className="sm:max-w-md">
-                    <DialogHeader>
-                      <DialogTitle className="font-display text-[#0a1a2f]">Edit Prayer Request</DialogTitle>
-                    </DialogHeader>
-                    <div className="space-y-4 py-2">
-                      <div>
-                        <label className={labelClass}>Name</label>
-                        <Input
-                          type="text"
-                          value={editPrayerName}
-                          onChange={(e) => setEditPrayerName(e.target.value)}
-                          placeholder="Name"
-                          className="h-11 px-4 font-body"
-                          disabled={editPrayerAnonymous}
-                        />
-                      </div>
-                      <div>
-                        <label className={labelClass}>Prayer Request</label>
-                        <Textarea
-                          rows={4}
-                          value={editPrayerRequest}
-                          onChange={(e) => setEditPrayerRequest(e.target.value)}
-                          placeholder="Prayer request..."
-                          className="px-4 py-3 font-body resize-y"
-                        />
-                      </div>
-                      <label className="flex items-center gap-3 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={editPrayerAnonymous}
-                          onChange={(e) => {
-                            setEditPrayerAnonymous(e.target.checked);
-                            if (e.target.checked) setEditPrayerName("Anonymous");
-                          }}
-                          className="w-4 h-4 rounded border-gray-300 text-[#1a6fb5] focus:ring-[#1a6fb5]"
-                        />
-                        <span className="text-sm font-body text-[#0a1a2f]">Anonymous</span>
-                      </label>
-                    </div>
-                    <DialogFooter>
-                      <Button
-                        onClick={handleSavePrayerEdit}
-                        disabled={isSavingPrayer || !editPrayerRequest.trim()}
-                        className="bg-[#1a6fb5] hover:bg-[#155d99] text-white font-semibold font-body"
-                      >
-                        {isSavingPrayer ? (
-                          <>
-                            <Spinner />
-                            Saving...
-                          </>
-                        ) : (
-                          "Save Changes"
-                        )}
-                      </Button>
-                    </DialogFooter>
-                  </DialogContent>
-                </Dialog>
-              </div>
-            </TabsContent>
-
-            {/* ═════════════════════════════════════════════════════════════════
                 TAB 6: TESTIMONIES
                 ═════════════════════════════════════════════════════════════════ */}
             <TabsContent value="testimonies">
               <div className="space-y-6 animate-fade-in">
                 <div>
-                  <h2 className="text-xl font-display font-semibold text-[#0a1a2f] mb-1">
+                  <h2 className="text-xl font-display font-semibold text-[#102c34] mb-1">
                     Testimonies
                   </h2>
-                  <p className="text-sm font-body text-[#4a6580]">
+                  <p className="text-sm font-body text-[#455e60]">
                     {testimonies.length} testimon
                     {testimonies.length !== 1 ? "ies" : "y"} total.{" "}
                     {testimonies.filter((t) => !t.approved).length} awaiting
@@ -2370,10 +1480,10 @@ export default function AdminPage() {
                         }`}
                       >
                         <CardContent className="py-4">
-                          <div className="flex items-start justify-between gap-4">
+                          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 mb-2 flex-wrap">
-                                <p className="font-semibold font-body text-[#0a1a2f] text-sm">
+                                <p className="font-semibold font-body text-[#102c34] text-sm">
                                   {testimony.name}
                                 </p>
                                 {!testimony.approved ? (
@@ -2391,14 +1501,14 @@ export default function AdminPage() {
                                   </Badge>
                                 )}
                               </div>
-                              <p className="text-sm font-body text-[#4a6580] leading-relaxed">
+                              <p className="text-sm font-body text-[#455e60] leading-relaxed">
                                 {testimony.text}
                               </p>
-                              <div className="flex items-center gap-4 mt-3">
-                                <span className="text-xs font-body text-[#4a6580]">
+                              <div className="flex flex-wrap items-center gap-3 mt-3">
+                                <span className="text-xs font-body text-[#455e60]">
                                   {formatTimestamp(testimony.createdAt)}
                                 </span>
-                                <Badge variant="outline" className="font-body text-xs text-[#1a6fb5]">
+                                <Badge variant="outline" className="font-body text-xs text-[#13585b]">
                                   {testimony.blessedCount} blessed
                                 </Badge>
                               </div>
@@ -2441,7 +1551,7 @@ export default function AdminPage() {
                                 variant="ghost"
                                 size="icon"
                                 onClick={() => openEditTestimony(testimony)}
-                                className="text-[#1a6fb5] hover:text-[#155d99] hover:bg-blue-50"
+                                className="text-[#13585b] hover:text-[#0d4446] hover:bg-[#e4eeeb]"
                                 title="Edit testimony"
                               >
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2472,7 +1582,7 @@ export default function AdminPage() {
                 ) : (
                   <Card className="shadow-sm border-0">
                     <CardContent className="text-center py-12">
-                      <p className="text-[#4a6580] text-sm font-body">
+                      <p className="text-[#455e60] text-sm font-body">
                         No testimonies yet.
                       </p>
                     </CardContent>
@@ -2481,14 +1591,14 @@ export default function AdminPage() {
 
                 {/* Testimony Edit Dialog */}
                 <Dialog open={!!editingTestimony} onOpenChange={(open) => { if (!open) setEditingTestimony(null); }}>
-                  <DialogContent className="sm:max-w-md">
+                  <DialogContent className={styles.dialog}>
                     <DialogHeader>
-                      <DialogTitle className="font-display text-[#0a1a2f]">Edit Testimony</DialogTitle>
+                      <DialogTitle className="font-display text-[#102c34]">Edit Testimony</DialogTitle>
                     </DialogHeader>
                     <div className="space-y-4 py-2">
                       <div>
-                        <label className={labelClass}>Name</label>
-                        <Input
+                        <label htmlFor="editTestimonyName" className={labelClass}>Name</label>
+                        <Input id="editTestimonyName"
                           type="text"
                           value={editTestimonyName}
                           onChange={(e) => setEditTestimonyName(e.target.value)}
@@ -2498,8 +1608,8 @@ export default function AdminPage() {
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Testimony</label>
-                        <Textarea
+                        <label htmlFor="editTestimonyText" className={labelClass}>Testimony</label>
+                        <Textarea id="editTestimonyText"
                           rows={5}
                           value={editTestimonyText}
                           onChange={(e) => setEditTestimonyText(e.target.value)}
@@ -2515,9 +1625,9 @@ export default function AdminPage() {
                             setEditTestimonyAnonymous(e.target.checked);
                             if (e.target.checked) setEditTestimonyName("Anonymous");
                           }}
-                          className="w-4 h-4 rounded border-gray-300 text-[#1a6fb5] focus:ring-[#1a6fb5]"
+                          className="w-4 h-4 rounded border-gray-300 text-[#13585b] focus:ring-[#13585b]"
                         />
-                        <span className="text-sm font-body text-[#0a1a2f]">Anonymous</span>
+                        <span className="text-sm font-body text-[#102c34]">Anonymous</span>
                       </label>
                       <label className="flex items-center gap-3 cursor-pointer">
                         <input
@@ -2526,14 +1636,14 @@ export default function AdminPage() {
                           onChange={(e) => setEditTestimonyApproved(e.target.checked)}
                           className="w-4 h-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-600"
                         />
-                        <span className="text-sm font-body text-[#0a1a2f]">Approved</span>
+                        <span className="text-sm font-body text-[#102c34]">Approved</span>
                       </label>
                     </div>
                     <DialogFooter>
                       <Button
                         onClick={handleSaveTestimonyEdit}
                         disabled={isSavingTestimony || !editTestimonyText.trim()}
-                        className="bg-[#1a6fb5] hover:bg-[#155d99] text-white font-semibold font-body"
+                        className="bg-[#13585b] hover:bg-[#0d4446] text-white font-semibold font-body"
                       >
                         {isSavingTestimony ? (
                           <>
@@ -2557,10 +1667,10 @@ export default function AdminPage() {
               <div className="space-y-6 animate-fade-in">
                 <div className="flex items-start justify-between">
                   <div>
-                    <h2 className="text-xl font-display font-semibold text-[#0a1a2f] mb-1">
+                    <h2 className="text-xl font-display font-semibold text-[#102c34] mb-1">
                       Ask The Word Insights
                     </h2>
-                    <p className="text-sm font-body text-[#4a6580]">
+                    <p className="text-sm font-body text-[#455e60]">
                       {insights.length} shared topic
                       {insights.length !== 1 ? "s" : ""} from the community.
                     </p>
@@ -2572,13 +1682,13 @@ export default function AdminPage() {
                     {insights.map((insight) => (
                       <Card key={insight.id} className="shadow-sm border-0">
                         <CardContent className="py-4">
-                          <div className="flex items-start justify-between gap-4">
+                          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
                             <div className="flex-1 min-w-0">
-                              <p className="font-semibold font-body text-[#0a1a2f] text-sm">
+                              <p className="font-semibold font-body text-[#102c34] text-sm">
                                 {insight.topic}
                               </p>
-                              <div className="flex items-center gap-4 mt-3">
-                                <span className="text-xs font-body text-[#4a6580]">
+                              <div className="flex flex-wrap items-center gap-3 mt-3">
+                                <span className="text-xs font-body text-[#455e60]">
                                   {formatTimestamp(insight.timestamp)}
                                 </span>
                                 {insight.scripture && (
@@ -2609,7 +1719,7 @@ export default function AdminPage() {
                 ) : (
                   <Card className="shadow-sm border-0">
                     <CardContent className="text-center py-12">
-                      <p className="text-[#4a6580] text-sm font-body">
+                      <p className="text-[#455e60] text-sm font-body">
                         No insights yet. When visitors share their topics from Ask The Word, they&apos;ll appear here.
                       </p>
                     </CardContent>
@@ -2624,20 +1734,20 @@ export default function AdminPage() {
             <TabsContent value="messaging">
               <div className="space-y-8 animate-fade-in">
                 <div>
-                  <h2 className="text-xl font-display font-semibold text-[#0a1a2f] mb-1">
+                  <h2 className="text-xl font-display font-semibold text-[#102c34] mb-1">
                     Messaging
                   </h2>
-                  <p className="text-sm font-body text-[#4a6580]">
+                  <p className="text-sm font-body text-[#455e60]">
                     Send blast messages to your subscribers via email and SMS.
                   </p>
                 </div>
 
                 {/* ─── Section 1: Contacts ──────────────────────────────────────── */}
                 <div>
-                  <h3 className="text-base font-display font-semibold text-[#0a1a2f] mb-3">
+                  <h3 className="text-base font-display font-semibold text-[#102c34] mb-3">
                     Contacts
                   </h3>
-                  <div className="flex items-center gap-4 mb-4">
+                  <div className="flex flex-wrap items-center gap-3 mb-4">
                     <Badge variant="secondary" className="font-body text-xs">
                       {emailSubscriberCount} email subscriber{emailSubscriberCount !== 1 ? "s" : ""}
                     </Badge>
@@ -2646,10 +1756,10 @@ export default function AdminPage() {
                     </Badge>
                   </div>
 
-                  <div className="flex gap-3 mb-4">
+                  <div className="flex flex-wrap gap-3 mb-4">
                     <Button
                       onClick={() => setAddContactOpen(true)}
-                      className="bg-[#1a6fb5] hover:bg-[#155d99] text-white font-body font-semibold"
+                      className="bg-[#13585b] hover:bg-[#0d4446] text-white font-body font-semibold"
                     >
                       Add Contact
                     </Button>
@@ -2668,12 +1778,12 @@ export default function AdminPage() {
                         <Card key={sub.id} className="shadow-sm border-0">
                           <CardContent className="py-3">
                             <div className="flex items-center justify-between gap-3">
-                              <div className="flex items-center gap-3 min-w-0 flex-1">
-                                <div className="min-w-0 flex-1">
-                                  <p className="font-semibold font-body text-[#0a1a2f] text-sm truncate">
+                              <div className="flex flex-wrap items-center gap-3 min-w-0 flex-1">
+                                <div className="min-w-0 flex-1 basis-40">
+                                  <p className="font-semibold font-body text-[#102c34] text-sm truncate">
                                     {sub.name}
                                   </p>
-                                  <p className="text-xs font-body text-[#4a6580] truncate">
+                                  <p className="text-xs font-body text-[#455e60] truncate">
                                     {sub.contact}
                                   </p>
                                 </div>
@@ -2706,7 +1816,7 @@ export default function AdminPage() {
                     ) : (
                       <Card className="shadow-sm border-0">
                         <CardContent className="text-center py-8">
-                          <p className="text-[#4a6580] text-sm font-body">
+                          <p className="text-[#455e60] text-sm font-body">
                             No subscribers yet. Add contacts to get started.
                           </p>
                         </CardContent>
@@ -2719,15 +1829,15 @@ export default function AdminPage() {
 
                 {/* ─── Section 2: Send a Blast ──────────────────────────────────── */}
                 <div>
-                  <h3 className="text-base font-display font-semibold text-[#0a1a2f] mb-3">
+                  <h3 className="text-base font-display font-semibold text-[#102c34] mb-3">
                     Send a Blast
                   </h3>
                   <Card className="shadow-sm border-0">
                     <CardContent className="pt-6">
                       <div className="space-y-4">
                         <div>
-                          <label className={labelClass}>Subject</label>
-                          <Input
+                          <label htmlFor="blastSubject" className={labelClass}>Subject</label>
+                          <Input id="blastSubject"
                             value={blastSubject}
                             onChange={(e) => setBlastSubject(e.target.value)}
                             placeholder="e.g. This Sunday: Walking in Faith"
@@ -2736,8 +1846,8 @@ export default function AdminPage() {
                         </div>
 
                         <div>
-                          <label className={labelClass}>Message</label>
-                          <Textarea
+                          <label htmlFor="blastMessage" className={labelClass}>Message</label>
+                          <Textarea id="blastMessage"
                             value={blastMessage}
                             onChange={(e) => setBlastMessage(e.target.value)}
                             placeholder="Write your message here..."
@@ -2748,20 +1858,22 @@ export default function AdminPage() {
 
                         <div>
                           <label className={labelClass}>Channels</label>
-                          <div className="flex gap-3">
+                          <div className="flex flex-wrap gap-3">
                             <Button
                               type="button"
                               variant={blastEmail ? "default" : "outline"}
+                              aria-pressed={blastEmail}
                               onClick={() => setBlastEmail(!blastEmail)}
-                              className={`font-body font-semibold ${blastEmail ? "bg-[#1a6fb5] hover:bg-[#155d99] text-white" : ""}`}
+                              className={`font-body font-semibold ${blastEmail ? "bg-[#13585b] hover:bg-[#0d4446] text-white" : ""}`}
                             >
                               Email ({emailSubscriberCount})
                             </Button>
                             <Button
                               type="button"
                               variant={blastSms ? "default" : "outline"}
+                              aria-pressed={blastSms}
                               onClick={() => setBlastSms(!blastSms)}
-                              className={`font-body font-semibold ${blastSms ? "bg-[#1a6fb5] hover:bg-[#155d99] text-white" : ""}`}
+                              className={`font-body font-semibold ${blastSms ? "bg-[#13585b] hover:bg-[#0d4446] text-white" : ""}`}
                             >
                               SMS ({phoneSubscriberCount})
                             </Button>
@@ -2772,21 +1884,21 @@ export default function AdminPage() {
                         {(blastSubject || blastMessage) && (
                           <div>
                             <label className={labelClass}>Preview</label>
-                            <div className="border rounded-lg p-4 bg-[#f8fafc]">
+                            <div className="border rounded-lg p-4 bg-[#f8f9f6]">
                               {blastEmail && (
                                 <div className="mb-4">
-                                  <p className="text-xs font-body text-[#4a6580] mb-2 font-semibold uppercase tracking-wide">
+                                  <p className="text-sm font-body text-[#455e60] mb-2 font-semibold">
                                     Email Preview
                                   </p>
                                   <div className="bg-white rounded-lg p-4 border">
-                                    <h4 className="font-semibold text-[#0a1a2f] text-sm mb-2">
+                                    <h4 className="font-semibold text-[#102c34] text-sm mb-2">
                                       {blastSubject || "(No subject)"}
                                     </h4>
-                                    <p className="text-xs text-[#4a6580] whitespace-pre-wrap">
+                                    <p className="text-xs text-[#455e60] whitespace-pre-wrap">
                                       {blastMessage || "(No message)"}
                                     </p>
-                                    <hr className="my-3 border-[#e0eaf3]" />
-                                    <p className="text-[10px] text-[#4a6580]">
+                                    <hr className="my-3 border-[#d6e3df]" />
+                                    <p className="text-xs text-[#455e60]">
                                       L.I.F.E. Ministry — Lord Is Forever Emmanuel
                                     </p>
                                   </div>
@@ -2794,11 +1906,11 @@ export default function AdminPage() {
                               )}
                               {blastSms && (
                                 <div>
-                                  <p className="text-xs font-body text-[#4a6580] mb-2 font-semibold uppercase tracking-wide">
+                                  <p className="text-sm font-body text-[#455e60] mb-2 font-semibold">
                                     SMS Preview
                                   </p>
                                   <div className="bg-white rounded-lg p-4 border">
-                                    <p className="text-xs text-[#0a1a2f] whitespace-pre-wrap">
+                                    <p className="text-xs text-[#102c34] whitespace-pre-wrap">
                                       {blastSubject || "(No subject)"}{"\n\n"}
                                       {blastMessage || "(No message)"}{"\n\n"}
                                       {"— L.I.F.E. Ministry"}
@@ -2818,7 +1930,7 @@ export default function AdminPage() {
                             !blastMessage.trim() ||
                             (!blastEmail && !blastSms)
                           }
-                          className="w-full h-11 bg-[#1a6fb5] hover:bg-[#155d99] text-white font-semibold font-body"
+                          className="w-full h-11 bg-[#13585b] hover:bg-[#0d4446] text-white font-semibold font-body"
                           size="lg"
                         >
                           {isSendingBlast ? (
@@ -2866,7 +1978,7 @@ export default function AdminPage() {
 
                 {/* ─── Section 3: Sent History ──────────────────────────────────── */}
                 <div>
-                  <h3 className="text-base font-display font-semibold text-[#0a1a2f] mb-3">
+                  <h3 className="text-base font-display font-semibold text-[#102c34] mb-3">
                     Sent History
                   </h3>
                   {blastLogs.length > 0 ? (
@@ -2875,12 +1987,12 @@ export default function AdminPage() {
                         <Card key={log.id} className="shadow-sm border-0">
                           <CardContent className="py-4">
                             <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0 flex-1">
-                                <p className="font-semibold font-body text-[#0a1a2f] text-sm truncate">
+                              <div className="min-w-0 flex-1 basis-40">
+                                <p className="font-semibold font-body text-[#102c34] text-sm truncate">
                                   {log.subject}
                                 </p>
-                                <div className="flex items-center gap-3 mt-2">
-                                  <span className="text-xs font-body text-[#4a6580]">
+                                <div className="flex flex-wrap items-center gap-3 mt-2">
+                                  <span className="text-xs font-body text-[#455e60]">
                                     {formatTimestamp(log.sentAt)}
                                   </span>
                                   {log.emailsSent > 0 && (
@@ -2903,7 +2015,7 @@ export default function AdminPage() {
                   ) : (
                     <Card className="shadow-sm border-0">
                       <CardContent className="text-center py-8">
-                        <p className="text-[#4a6580] text-sm font-body">
+                        <p className="text-[#455e60] text-sm font-body">
                           No blasts sent yet. Send your first message above.
                         </p>
                       </CardContent>
@@ -2914,23 +2026,23 @@ export default function AdminPage() {
 
               {/* ─── Add Contact Dialog ──────────────────────────────────────────── */}
               <Dialog open={addContactOpen} onOpenChange={setAddContactOpen}>
-                <DialogContent className="sm:max-w-md">
+                <DialogContent className={styles.dialog}>
                   <DialogHeader>
-                    <DialogTitle className="font-display text-[#0a1a2f]">
+                    <DialogTitle className="font-display text-[#102c34]">
                       Add Contact
                     </DialogTitle>
                   </DialogHeader>
                   <div className="space-y-4 py-2">
                     <div>
-                      <label className={labelClass}>Name</label>
-                      <Input
+                      <label htmlFor="newContactName" className={labelClass}>Name</label>
+                      <Input id="newContactName"
                         value={newContactName}
                         onChange={(e) => setNewContactName(e.target.value)}
                         placeholder="John Doe"
                         className="h-11 px-4 font-body"
                       />
                     </div>
-                    <label className="flex items-start gap-3 text-sm font-body leading-relaxed text-[#4a6580]">
+                    <label className="flex items-start gap-3 text-sm font-body leading-relaxed text-[#455e60]">
                       <input checked={contactConsentConfirmed} className="mt-1 size-4" onChange={(event) => setContactConsentConfirmed(event.target.checked)} type="checkbox" />
                       This person asked to receive ministry messages.
                     </label>
@@ -2941,7 +2053,7 @@ export default function AdminPage() {
                           type="button"
                           variant={newContactType === "email" ? "default" : "outline"}
                           onClick={() => setNewContactType("email")}
-                          className={`flex-1 font-body font-semibold ${newContactType === "email" ? "bg-[#1a6fb5] hover:bg-[#155d99] text-white" : ""}`}
+                          className={`flex-1 font-body font-semibold ${newContactType === "email" ? "bg-[#13585b] hover:bg-[#0d4446] text-white" : ""}`}
                         >
                           Email
                         </Button>
@@ -2949,17 +2061,17 @@ export default function AdminPage() {
                           type="button"
                           variant={newContactType === "phone" ? "default" : "outline"}
                           onClick={() => setNewContactType("phone")}
-                          className={`flex-1 font-body font-semibold ${newContactType === "phone" ? "bg-[#1a6fb5] hover:bg-[#155d99] text-white" : ""}`}
+                          className={`flex-1 font-body font-semibold ${newContactType === "phone" ? "bg-[#13585b] hover:bg-[#0d4446] text-white" : ""}`}
                         >
                           Phone
                         </Button>
                       </div>
                     </div>
                     <div>
-                      <label className={labelClass}>
+                      <label htmlFor="newContactValue" className={labelClass}>
                         {newContactType === "email" ? "Email Address" : "Phone Number"}
                       </label>
-                      <Input
+                      <Input id="newContactValue"
                         type={newContactType === "email" ? "email" : "tel"}
                         value={newContactValue}
                         onChange={(e) => setNewContactValue(e.target.value)}
@@ -2981,7 +2093,7 @@ export default function AdminPage() {
                         !newContactValue.trim() ||
                         !contactConsentConfirmed
                       }
-                      className="bg-[#1a6fb5] hover:bg-[#155d99] text-white font-semibold font-body"
+                      className="bg-[#13585b] hover:bg-[#0d4446] text-white font-semibold font-body"
                     >
                       {isSavingContact ? (
                         <>
@@ -2998,16 +2110,16 @@ export default function AdminPage() {
 
               {/* ─── Bulk Import Dialog ──────────────────────────────────────────── */}
               <Dialog open={bulkImportOpen} onOpenChange={setBulkImportOpen}>
-                <DialogContent className="sm:max-w-md">
+                <DialogContent className={styles.dialog}>
                   <DialogHeader>
-                    <DialogTitle className="font-display text-[#0a1a2f]">
+                    <DialogTitle className="font-display text-[#102c34]">
                       Bulk Import Emails
                     </DialogTitle>
                   </DialogHeader>
                   <div className="space-y-4 py-2">
                     <div>
-                      <label className={labelClass}>Default Name</label>
-                      <Input
+                      <label htmlFor="bulkImportName" className={labelClass}>Default Name</label>
+                      <Input id="bulkImportName"
                         value={bulkImportName}
                         onChange={(e) => setBulkImportName(e.target.value)}
                         placeholder="Imported Contact"
@@ -3015,24 +2127,24 @@ export default function AdminPage() {
                       />
                     </div>
                     <div>
-                      <label className={labelClass}>
+                      <label htmlFor="bulkImportText" className={labelClass}>
                         Paste emails, one per line
                       </label>
-                      <Textarea
+                      <Textarea id="bulkImportText"
                         value={bulkImportText}
                         onChange={(e) => setBulkImportText(e.target.value)}
                         placeholder={"john@example.com\njane@example.com\n..."}
                         rows={8}
                         className="px-4 py-3 font-body font-mono text-sm"
                       />
-                      <p className="text-xs font-body text-[#4a6580] mt-1">
+                      <p className="text-xs font-body text-[#455e60] mt-1">
                         {bulkImportText
                           .split("\n")
                           .filter((l) => l.trim().length > 0).length}{" "}
                         email(s) detected
                       </p>
                     </div>
-                    <label className="flex items-start gap-3 text-sm font-body leading-relaxed text-[#4a6580]">
+                    <label className="flex items-start gap-3 text-sm font-body leading-relaxed text-[#455e60]">
                       <input checked={importConsentConfirmed} className="mt-1 size-4" onChange={(event) => setImportConsentConfirmed(event.target.checked)} type="checkbox" />
                       Every person in this list asked to receive ministry messages.
                     </label>
@@ -3047,7 +2159,7 @@ export default function AdminPage() {
                           .filter((l) => l.trim().length > 0).length === 0 ||
                         !importConsentConfirmed
                       }
-                      className="bg-[#1a6fb5] hover:bg-[#155d99] text-white font-semibold font-body"
+                      className="bg-[#13585b] hover:bg-[#0d4446] text-white font-semibold font-body"
                     >
                       {isImporting ? (
                         <>
@@ -3064,16 +2176,16 @@ export default function AdminPage() {
 
               {/* ─── Confirm Blast Dialog ─────────────────────────────────────────── */}
               <Dialog open={confirmBlastOpen} onOpenChange={setConfirmBlastOpen}>
-                <DialogContent className="sm:max-w-md">
+                <DialogContent className={styles.dialog}>
                   <DialogHeader>
-                    <DialogTitle className="font-display text-[#0a1a2f]">
+                    <DialogTitle className="font-display text-[#102c34]">
                       Confirm Send
                     </DialogTitle>
                   </DialogHeader>
                   <div className="py-2">
-                    <p className="text-sm font-body text-[#4a6580]">
+                    <p className="text-sm font-body text-[#455e60]">
                       Are you sure? This will send to{" "}
-                      <span className="font-semibold text-[#0a1a2f]">
+                      <span className="font-semibold text-[#102c34]">
                         {(blastEmail ? emailSubscriberCount : 0) +
                           (blastSms ? phoneSubscriberCount : 0)}{" "}
                         people
@@ -3081,12 +2193,12 @@ export default function AdminPage() {
                       .
                     </p>
                     {blastEmail && emailSubscriberCount > 0 && (
-                      <p className="text-xs font-body text-[#4a6580] mt-1">
+                      <p className="text-xs font-body text-[#455e60] mt-1">
                         {emailSubscriberCount} email{emailSubscriberCount !== 1 ? "s" : ""}
                       </p>
                     )}
                     {blastSms && phoneSubscriberCount > 0 && (
-                      <p className="text-xs font-body text-[#4a6580] mt-1">
+                      <p className="text-xs font-body text-[#455e60] mt-1">
                         {phoneSubscriberCount} text message{phoneSubscriberCount !== 1 ? "s" : ""}
                       </p>
                     )}
@@ -3101,7 +2213,7 @@ export default function AdminPage() {
                     </Button>
                     <Button
                       onClick={handleSendBlast}
-                      className="bg-[#1a6fb5] hover:bg-[#155d99] text-white font-semibold font-body"
+                      className="bg-[#13585b] hover:bg-[#0d4446] text-white font-semibold font-body"
                     >
                       Send Now
                     </Button>
@@ -3110,211 +2222,7 @@ export default function AdminPage() {
               </Dialog>
             </TabsContent>
 
-            {/* ═════════════════════════════════════════════════════════════════
-                TAB 7: SETTINGS
-                ═════════════════════════════════════════════════════════════════ */}
-            <TabsContent value="settings">
-              <div className="space-y-6 animate-fade-in">
-                <div>
-                  <h2 className="text-xl font-display font-semibold text-[#0a1a2f] mb-1">
-                    Settings
-                  </h2>
-                  <p className="text-sm font-body text-[#4a6580] mb-6">
-                    Ministry contact info, social links, and service schedule.
-                  </p>
-                </div>
-
-                {/* Contact Info */}
-                <Card className="shadow-sm border-0">
-                  <CardHeader>
-                    <CardTitle className="font-display text-[#0a1a2f]">Contact Information</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className={labelClass}>Ministry Email</label>
-                        <Input
-                          type="email"
-                          value={settingsEmail}
-                          onChange={(e) => setSettingsEmail(e.target.value)}
-                          placeholder="pastor@lifeministry.org"
-                          className="h-11 px-4 font-body"
-                        />
-                      </div>
-                      <div>
-                        <label className={labelClass}>Phone Number</label>
-                        <Input
-                          type="tel"
-                          value={settingsPhone}
-                          onChange={(e) => setSettingsPhone(e.target.value)}
-                          placeholder="(555) 123-4567"
-                          className="h-11 px-4 font-body"
-                        />
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                {/* Social Links */}
-                <Card className="shadow-sm border-0">
-                  <CardHeader>
-                    <CardTitle className="font-display text-[#0a1a2f]">Social Media Links</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className={labelClass}>TikTok URL</label>
-                        <Input
-                          type="url"
-                          value={settingsTiktok}
-                          onChange={(e) => setSettingsTiktok(e.target.value)}
-                          placeholder="https://tiktok.com/@..."
-                          className="h-11 px-4 font-body"
-                        />
-                      </div>
-                      <div>
-                        <label className={labelClass}>Instagram URL</label>
-                        <Input
-                          type="url"
-                          value={settingsInstagram}
-                          onChange={(e) => setSettingsInstagram(e.target.value)}
-                          placeholder="https://instagram.com/..."
-                          className="h-11 px-4 font-body"
-                        />
-                      </div>
-                      <div>
-                        <label className={labelClass}>YouTube URL</label>
-                        <Input
-                          type="url"
-                          value={settingsYoutube}
-                          onChange={(e) => setSettingsYoutube(e.target.value)}
-                          placeholder="https://youtube.com/@..."
-                          className="h-11 px-4 font-body"
-                        />
-                      </div>
-                      <div>
-                        <label className={labelClass}>Facebook URL</label>
-                        <Input
-                          type="url"
-                          value={settingsFacebook}
-                          onChange={(e) => setSettingsFacebook(e.target.value)}
-                          placeholder="https://facebook.com/..."
-                          className="h-11 px-4 font-body"
-                        />
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                {/* Service Schedule */}
-                <Card className="shadow-sm border-0">
-                  <CardHeader>
-                    <CardTitle className="font-display text-[#0a1a2f]">Service Schedule</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                      <div>
-                        <label className={labelClass}>Day of Week</label>
-                        <select
-                          value={settingsDay}
-                          onChange={(e) => setSettingsDay(Number(e.target.value))}
-                          className="h-11 w-full rounded-lg border border-input bg-transparent px-4 py-2 text-sm font-body transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                        >
-                          <option value={0}>Sunday</option>
-                          <option value={1}>Monday</option>
-                          <option value={2}>Tuesday</option>
-                          <option value={3}>Wednesday</option>
-                          <option value={4}>Thursday</option>
-                          <option value={5}>Friday</option>
-                          <option value={6}>Saturday</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className={labelClass}>Hour</label>
-                        <select
-                          value={settingsHour}
-                          onChange={(e) =>
-                            setSettingsHour(Number(e.target.value))
-                          }
-                          className="h-11 w-full rounded-lg border border-input bg-transparent px-4 py-2 text-sm font-body transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                        >
-                          {Array.from({ length: 24 }, (_, i) => (
-                            <option key={i} value={i}>
-                              {i === 0
-                                ? "12 AM"
-                                : i < 12
-                                  ? `${i} AM`
-                                  : i === 12
-                                    ? "12 PM"
-                                    : `${i - 12} PM`}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className={labelClass}>Minute</label>
-                        <select
-                          value={settingsMinute}
-                          onChange={(e) =>
-                            setSettingsMinute(Number(e.target.value))
-                          }
-                          className="h-11 w-full rounded-lg border border-input bg-transparent px-4 py-2 text-sm font-body transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                        >
-                          {[0, 15, 30, 45].map((m) => (
-                            <option key={m} value={m}>
-                              :{m.toString().padStart(2, "0")}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className={labelClass}>Timezone</label>
-                        <select
-                          value={settingsTimezone}
-                          onChange={(e) => setSettingsTimezone(e.target.value)}
-                          className="h-11 w-full rounded-lg border border-input bg-transparent px-4 py-2 text-sm font-body transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                        >
-                          <option value="America/New_York">Eastern</option>
-                          <option value="America/Chicago">Central</option>
-                          <option value="America/Denver">Mountain</option>
-                          <option value="America/Los_Angeles">Pacific</option>
-                          <option value="America/Anchorage">Alaska</option>
-                          <option value="Pacific/Honolulu">Hawaii</option>
-                        </select>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                {/* Save Settings */}
-                <div className="flex justify-end">
-                  <Button
-                    onClick={handleSaveSettings}
-                    disabled={isSavingSettings}
-                    className="h-11 px-8 bg-[#1a6fb5] hover:bg-[#155d99] text-white font-semibold font-body"
-                    size="lg"
-                  >
-                    {isSavingSettings ? (
-                      <>
-                        <Spinner />
-                        Saving...
-                      </>
-                    ) : (
-                      "Save Settings"
-                    )}
-                  </Button>
-                </div>
-
-                {/* Last Updated */}
-                {content?.lastUpdated && (
-                  <p className="text-xs font-body text-[#4a6580] text-center">
-                    Last updated: {formatTimestamp(content.lastUpdated)}
-                  </p>
-                )}
-              </div>
-            </TabsContent>
-          </div>
-        </main>
+        </div>
       </Tabs>
     </div>
   );

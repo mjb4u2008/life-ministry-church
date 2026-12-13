@@ -1,3 +1,4 @@
+import { isMeetingLink } from "@/lib/gatherings/schema";
 import type { MinistryEvent } from "./types";
 
 function escapeIcs(value: string) {
@@ -26,7 +27,11 @@ function foldLine(line: string) {
   return parts.map((part, index) => index === 0 ? part : ` ${part}`).join("\r\n");
 }
 
-export function eventCalendar(event: MinistryEvent, now = new Date()) {
+type CalendarEvent = Pick<MinistryEvent,
+  "id" | "title" | "description" | "startsAt" | "endsAt" | "locationType" | "locationLabel" | "registrationUrl"
+> & { reminderMinutes?: number };
+
+export function eventCalendar(event: CalendarEvent, now = new Date()) {
   const end = event.endsAt ?? new Date(Date.parse(event.startsAt) + 4 * 60 * 60_000).toISOString();
   const location = event.locationLabel ?? (event.locationType === "online" ? "Online" : "");
   return [
@@ -43,7 +48,14 @@ export function eventCalendar(event: MinistryEvent, now = new Date()) {
     `SUMMARY:${escapeIcs(event.title)}`,
     `DESCRIPTION:${escapeIcs(event.description)}`,
     `LOCATION:${escapeIcs(location)}`,
-    ...(event.registrationUrl ? [`URL:${event.registrationUrl}`] : []),
+    ...(event.registrationUrl && !isMeetingLink(event.registrationUrl) ? [`URL:${event.registrationUrl}`] : []),
+    ...(event.reminderMinutes ? [
+      "BEGIN:VALARM",
+      `TRIGGER:-PT${event.reminderMinutes}M`,
+      "ACTION:DISPLAY",
+      `DESCRIPTION:${escapeIcs(event.title)}`,
+      "END:VALARM",
+    ] : []),
     "END:VEVENT",
     "END:VCALENDAR",
     "",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { MINISTRY_JOIN_WINDOW_MINUTES } from "@/lib/gatherings/time";
 import type { PublicGatheringsResponse } from "@/lib/gatherings";
 
 interface GatheringsState {
@@ -50,6 +51,7 @@ export function useGatherings(): GatheringsState {
       if (!isPublicGatheringsResponse(payload)) {
         throw new Error("The gathering response was not valid");
       }
+      if (signal?.aborted) return;
       setData(payload);
       setError(null);
     } catch (loadError) {
@@ -76,6 +78,36 @@ export function useGatherings(): GatheringsState {
       window.clearInterval(refresh);
     };
   }, [load, requestVersion]);
+
+  // Do not rely on a successful network refresh to close an expired room.
+  useEffect(() => {
+    if (!data?.featured) return;
+    const now = Date.now();
+    const next = Math.min(...[data.featured, ...data.upcoming].flatMap((item) => {
+      const start = Date.parse(item.startsAt);
+      const open = item.joinOpensAt ? Date.parse(item.joinOpensAt) : start - MINISTRY_JOIN_WINDOW_MINUTES * 60_000;
+      return [open, start, Date.parse(item.endsAt)];
+    }).filter((stamp) => stamp > now));
+    const update = () => {
+      setData((current) => {
+        if (!current?.featured || current.featured.status === "completed") return current;
+        const timestamp = Date.now();
+        const upcoming = current.upcoming.filter((item) => Date.parse(item.endsAt) > timestamp);
+        const featured = Date.parse(current.featured.endsAt) > timestamp
+          ? current.featured : upcoming[0] ?? null;
+        return { ...current, featured, upcoming };
+      });
+      setRequestVersion((version) => version + 1);
+    };
+    const timer = Number.isFinite(next)
+      ? window.setTimeout(update, Math.min(next - now + 50, 2_147_483_647)) : undefined;
+    const resume = () => { if (!document.hidden) update(); };
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [data]);
 
   return {
     data,

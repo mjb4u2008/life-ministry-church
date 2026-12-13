@@ -74,7 +74,7 @@ test("admin-gathering: dashboard shows both weekly lanes and preserved tools", a
   );
   await page.goto("/admin");
 
-  await expect(page.getByRole("heading", { name: "This Week" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "This Week", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Wednesday Word" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sunday Worship" })).toBeVisible();
   await expect(page.getByRole("link", { name: /flyer generator/i })).toHaveAttribute(
@@ -134,7 +134,7 @@ test("admin-gathering: Wednesday is one simple Eastern Time publish form", async
   await expect(page.getByLabel(/join window|open join link/i)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Generate header" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Put on website" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Delete this gathering" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Skip this gathering" })).toHaveCount(0);
   for (const oldAction of ["Save draft", "Publish", "Go live", "Complete", "Cancel gathering"]) {
     await expect(page.getByRole("button", { name: oldAction })).toHaveCount(0);
   }
@@ -203,6 +203,7 @@ test("admin-gathering: Sunday header is explicit and delete is confirmed", async
   await page.goto("/admin/gatherings/sunday-worship");
 
   await expect(page.getByRole("button", { name: "Generate header" })).toBeVisible();
+  await page.getByText("Schedule & links").click();
   await page.getByLabel("Date").fill("2030-08-18");
   await page.getByLabel("Message title").fill("Grace for Today");
   await page.getByLabel("Scripture").fill("2 Corinthians 12:9");
@@ -221,7 +222,7 @@ test("admin-gathering: Sunday header is explicit and delete is confirmed", async
   await expect(page.getByRole("button", { name: /download (?:header|banner)/i })).toBeVisible();
 
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Delete this gathering" }).click();
+  await page.getByRole("button", { name: "Skip this gathering" }).click();
   await expect.poll(() => writes.length).toBe(2);
   expect(writes[1]).toEqual({
     operation: "delete-occurrence",
@@ -274,4 +275,116 @@ test("admin-gathering: pinned legacy tab opens the preserved flyer generator", a
 
   await expect(page.getByRole("heading", { name: "Flyer Generator" })).toBeVisible();
   await expect(page.getByText(/describe the flyer you want/i)).toBeVisible();
+});
+
+test("admin-gathering: publish a full Sunday topic on the automatic date and read it back", async ({ page }) => {
+  await authenticate(page);
+  const fixture = gatheringStore(3);
+  const published: Array<Record<string, unknown>> = [];
+  await page.route("**/api/gatherings**", async (route) => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON();
+      expect(body.operation).toBe("publish-occurrence");
+      expect(body.expectedRevision).toBe(fixture.revision);
+      expect(body.series.defaultMeetUrl).toBe(fixture.series[0].defaultMeetUrl);
+      expect(body.series.schedule).toEqual(fixture.series[0].schedule);
+      published.push(body.occurrence);
+      fixture.revision++;
+    }
+    await route.fulfill({ json: { ...fixture, occurrences: published } });
+  });
+
+  await page.goto("/admin");
+  await page.getByRole("link", { name: "Add topic" }).click();
+  const title = "What it means to find shelter in a time of trouble";
+  const scripture = "Psalm 46:1–3, Matthew 11:28–30, Philippians 4:6–7";
+  const description = "Sometimes all we can pray is a single word. This week we’ll read together about the comfort God offers in those moments.";
+  await expect(page.getByLabel("Date")).toBeHidden();
+  await page.getByLabel("Message title").fill(title);
+  await page.getByLabel("Scripture").fill(scripture);
+  await page.getByLabel("Description").fill(description);
+  await expect(page.getByRole("complementary")).toContainText(title);
+  await page.getByRole("button", { name: "Put on website" }).click();
+  await expect(page.getByRole("link", { name: "View on website" })).toHaveAttribute("href", "/watch?session=sunday");
+  expect(published).toHaveLength(1);
+  expect(published[0]).toMatchObject({ title, scripture, description });
+  await page.reload();
+  await expect(page.getByLabel("Message title")).toHaveValue(title);
+  await expect(page.getByLabel("Scripture")).toHaveValue(scripture);
+  await expect(page.getByLabel("Description")).toHaveValue(description);
+  await expect(page.getByRole("button", { name: "Update website" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
+
+test("admin-gathering: a future topic can be reopened without replacing this week's automatic date", async ({ page }) => {
+  await authenticate(page);
+  const fixture = gatheringStore(5);
+  const published: Array<Record<string, unknown>> = [];
+  await page.route("**/api/gatherings**", async (route) => {
+    if (route.request().method() === "PUT") {
+      published.push(route.request().postDataJSON().occurrence);
+      fixture.revision++;
+    }
+    await route.fulfill({ json: { ...fixture, occurrences: published } });
+  });
+  await page.goto("/admin/gatherings/sunday-worship");
+  await page.getByText("Schedule & links").click();
+  const currentDate = await page.getByLabel("Date").inputValue();
+  await page.getByLabel("Date").fill("2030-08-18");
+  await page.getByLabel("Message title").fill("A week of hope");
+  await expect(page.getByText(/saving creates a separate topic/i)).toBeVisible();
+  await page.getByRole("button", { name: "Put on website" }).click();
+  await expect(page.getByRole("link", { name: "View on website" })).toHaveAttribute("href", "/watch?session=sunday&date=2030-08-18");
+  await page.reload();
+  await expect(page.getByLabel("Date")).toHaveValue(currentDate);
+  await page.getByRole("combobox").selectOption("sunday-worship:2030-08-18");
+  await expect(page.getByLabel("Message title")).toHaveValue("A week of hope");
+  await expectNoHorizontalOverflow(page);
+});
+
+test("copy a public dated invitation even when clipboard access is blocked", async ({ page }) => {
+  await authenticate(page);
+  await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
+  await page.route("**/api/gatherings**", route => route.fulfill({ json: gatheringStore() }));
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Copy invitation" }).click();
+  const invite = await page.getByLabel("Select and copy this invitation").inputValue();
+  expect(invite).toContain("Sunday Worship");
+  expect(invite).toMatch(/11:30 AM E[DS]T/);
+  expect(invite).toMatch(/\/watch\?session=sunday&date=\d{4}-\d{2}-\d{2}/);
+  expect(invite).not.toContain("meet.google.com");
+  await expectNoHorizontalOverflow(page);
+});
+
+test("continue a series without changing the room, date or published content", async ({ page }) => {
+  await authenticate(page);
+  const old = {
+    id: "previous", seriesId: "sunday-worship", status: "completed",
+    title: "Finding hope", scripture: "Psalm 46", description: "A prayer for this week.",
+    localDate: "2025-01-05", startsAt: "2025-01-05T16:30:00.000Z", endsAt: "2025-01-05T18:00:00.000Z",
+    meetUrlOverride: "https://meet.google.com/old-room-abc", replayUrl: "https://youtu.be/old",
+  };
+  let writes = 0;
+  await page.route("**/api/gatherings**", route => {
+    if (route.request().method() !== "GET") writes++;
+    return route.fulfill({ json: { ...gatheringStore(), occurrences: [
+      old, { ...old, id: "removed", status: "cancelled", title: "Removed topic" },
+    ] } });
+  });
+  await page.goto("/admin/gatherings/sunday-worship");
+  const date = await page.getByLabel("Date", {exact:true}).inputValue();
+  await page.getByText("Start from a past message").click();
+  await expect(page.getByText("Removed topic")).toHaveCount(0);
+  await page.getByRole("button", { name: /Finding hope/ }).click();
+  await expect(page.getByLabel("Message title")).toHaveValue(old.title);
+  await expect(page.getByLabel("Scripture")).toHaveValue(old.scripture);
+  await expect(page.getByLabel("Description")).toHaveValue(old.description);
+  await expect(page.getByLabel("Google Meet link")).toHaveValue(gatheringStore().series[0].defaultMeetUrl);
+  await expect(page.getByLabel(/Replay URL/)).toHaveValue("");
+  await expect(page.getByLabel("Date", {exact:true})).toHaveValue(date);
+  page.once("dialog", d => d.dismiss());
+  await page.getByRole("link", {name:"This Week"}).click();
+  await expect(page.getByLabel("Message title")).toHaveValue(old.title);
+  expect(writes).toBe(0);
+  await expectNoHorizontalOverflow(page);
 });

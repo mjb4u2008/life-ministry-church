@@ -123,6 +123,30 @@ test("care: admin reviews private prayer and visitor records", async ({ page }, 
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 });
 
+test.describe("pastoral follow-up times", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  test("shows local time and preserves the instant when editing notes", async ({ page }) => {
+    await authenticate(page);
+    const followUpAt = "2030-12-16T02:30:00.000Z";
+    const store = careStore();
+    const record = { ...store.records[0], followUpAt };
+    let savedTime: string | undefined;
+    await page.route("**/api/care**", async (route) => {
+      if (route.request().method() === "PATCH") {
+        savedTime = route.request().postDataJSON().updates.followUpAt;
+      }
+      await route.fulfill({ json: { ...store, records: [record] } });
+    });
+    await page.goto("/admin/care");
+    await expect(page.getByLabel("Follow up on")).toHaveValue("2030-12-15T18:30");
+    await page.getByLabel("Private notes").fill("Check in next week.");
+    await page.getByRole("button", { name: /save care update/i }).click();
+    await expect(page.getByText("Saved")).toBeVisible();
+    expect(savedTime).toBe(followUpAt);
+  });
+});
+
 test("care: obsolete legacy prayer tab redirects to a preserved tool", async ({ page }) => {
   await authenticate(page);
   await page.route("**/api/content", (route) => route.fulfill({ contentType: "application/json", json: {} }));

@@ -5,8 +5,11 @@ import type {
   GatheringStoreV1,
 } from "./types";
 import {
+  DEFAULT_GATHERING_MINUTES,
   MINISTRY_JOIN_WINDOW_MINUTES,
   MINISTRY_TIMEZONE,
+  SUNDAY_START,
+  WEDNESDAY_START,
   buildOccurrenceTimes,
   isValidLocalDate,
   isValidTimeZone,
@@ -49,13 +52,16 @@ function legacySchedule(value: unknown): GatheringSchedule {
   const minute = Number(schedule.minute);
   const timezone = string(schedule.timezone);
   const validDay = Number.isInteger(day) && day >= 0 && day <= 6 ? day : 0;
-  const validHour = Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : 10;
-  const validMinute = Number.isInteger(minute) && minute >= 0 && minute <= 59 ? minute : 0;
+  const hasTime =
+    Number.isInteger(hour) && hour >= 0 && hour <= 23 &&
+    Number.isInteger(minute) && minute >= 0 && minute <= 59;
   return {
     dayOfWeek: validDay as GatheringSchedule["dayOfWeek"],
-    localTime: `${String(validHour).padStart(2, "0")}:${String(validMinute).padStart(2, "0")}`,
+    localTime: hasTime
+      ? `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`
+      : SUNDAY_START,
     timezone: isValidTimeZone(timezone) ? timezone : MINISTRY_TIMEZONE,
-    durationMinutes: 120,
+    durationMinutes: DEFAULT_GATHERING_MINUTES,
   };
 }
 
@@ -65,6 +71,7 @@ export function normalizeLegacyGatherings(
 ): GatheringStoreV1 {
   const legacy = record(legacyValue);
   const thisSunday = record(legacy.thisSunday);
+  const thisWednesday = record(legacy.thisWednesday);
   const weeklyMessage = record(legacy.weeklyMessage);
   const timestamp = canonicalIso(legacy.lastUpdated, now.toISOString());
   const sundaySchedule = legacySchedule(legacy.serviceSchedule);
@@ -86,38 +93,45 @@ export function normalizeLegacyGatherings(
     slug: WEDNESDAY_SERIES_ID,
     kind: "wednesday",
     name: "Wednesday Word",
-    enabled: false,
+    enabled: true,
     themeKey: "wednesday",
-    schedule: null,
-    defaultMeetUrl: "",
+    schedule: {
+      dayOfWeek: 3,
+      localTime: WEDNESDAY_START,
+      timezone: MINISTRY_TIMEZONE,
+      durationMinutes: DEFAULT_GATHERING_MINUTES,
+    },
+    defaultMeetUrl: safeMeetUrl(legacy.wednesdayMeetLink) || sundaySeries.defaultMeetUrl,
     joinWindowMinutes: MINISTRY_JOIN_WINDOW_MINUTES,
     updatedAt: timestamp,
   };
 
   const occurrences: GatheringOccurrence[] = [];
-  const localDate = string(thisSunday.date);
-  if (isValidLocalDate(localDate)) {
+  for (const [series, message] of [
+    [sundaySeries, thisSunday],
+    [wednesdaySeries, thisWednesday],
+  ] as const) {
+    const localDate = string(message.date);
+    if (!isValidLocalDate(localDate) || !series.schedule) continue;
     const { startsAt, endsAt } = buildOccurrenceTimes(
       localDate,
-      sundaySchedule.localTime,
-      sundaySchedule.timezone,
-      sundaySchedule.durationMinutes,
+      series.schedule.localTime,
+      series.schedule.timezone,
+      series.schedule.durationMinutes,
     );
     const hasEnded = Date.parse(endsAt) <= now.getTime();
-    const title = string(thisSunday.title) || string(weeklyMessage.title);
-    const scripture = string(thisSunday.scripture) || string(weeklyMessage.scripture);
-    const description =
-      string(thisSunday.description) || string(weeklyMessage.description);
+    const field = (key: string) => string(message[key]) ||
+      (series.kind === "sunday" ? string(weeklyMessage[key]) : "");
     occurrences.push({
-      id: `${SUNDAY_SERIES_ID}:${localDate}`,
-      seriesId: SUNDAY_SERIES_ID,
+      id: `${series.id}:${localDate}`,
+      seriesId: series.id,
       localDate,
       startsAt,
       endsAt,
       status: hasEnded ? "completed" : "published",
-      title,
-      scripture,
-      description,
+      title: (field("title") || series.name).slice(0, 120),
+      scripture: field("scripture").slice(0, 100),
+      description: field("description").slice(0, 2_000),
       ...(hasEnded ? { completedAt: endsAt } : { publishedAt: timestamp }),
       updatedAt: timestamp,
     });

@@ -1,1 +1,1 @@
-export * from "./ZeffyPanel";
+export * from "./GivingPanel";

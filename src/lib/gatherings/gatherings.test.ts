@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeLegacyGatherings } from "./legacy";
+import { withWeeklySchedule } from "./recurrence";
 import {
   GATHERINGS_KEY,
   GatheringRepository,
@@ -203,7 +204,7 @@ describe("gathering time helpers", () => {
 });
 
 describe("legacy gathering normalization", () => {
-  it("preserves Sunday details and creates an unconfigured disabled Wednesday", () => {
+  it("preserves Sunday details and adds Wednesday evening in the shared room", () => {
     const normalized = normalizeLegacyGatherings(
       {
         thisSunday: {
@@ -236,8 +237,13 @@ describe("legacy gathering normalization", () => {
     });
     expect(normalized.series[1]).toMatchObject({
       id: "wednesday-word",
-      enabled: false,
-      schedule: null,
+      enabled: true,
+      schedule: {
+        dayOfWeek: 3,
+        localTime: "19:30",
+        timezone: "America/New_York",
+      },
+      defaultMeetUrl: MEET_URL,
     });
     expect(normalized.occurrences[0]).toMatchObject({
       title: "Grace for Today",
@@ -665,7 +671,7 @@ describe("GatheringRepository", () => {
     expect(storage.values.get(GATHERINGS_KEY)).toEqual(existing);
   });
 
-  it("deletes only the selected occurrence and advances the revision", async () => {
+  it("removes only the selected message and keeps its date cancelled", async () => {
     const storage = new MemoryStorage();
     const sunday = occurrence({
       id: "sunday-worship:2026-08-16",
@@ -706,7 +712,14 @@ describe("GatheringRepository", () => {
 
     expect(saved.revision).toBe(1);
     expect(saved.series).toEqual(existing.series);
-    expect(saved.occurrences).toEqual([sunday]);
+    expect(saved.occurrences).toEqual([sunday, expect.objectContaining({
+      id: wednesday.id, title: "", status: "cancelled",
+    })]);
+    const now = new Date("2026-08-10T13:00:00.000Z");
+    const schedule = serializePublicGatherings(withWeeklySchedule(saved, now), now);
+    expect(schedule.upcoming.map((item) => item.id)).toEqual([
+      sunday.id, "wednesday-word:2026-08-19",
+    ]);
     expect(saved.reminderDeliveries).toEqual([existing.reminderDeliveries[1]]);
     expect(storage.values.get(GATHERINGS_KEY)).toEqual(saved);
   });
@@ -839,4 +852,19 @@ describe("GatheringRepository", () => {
       status: "sent",
     });
   });
+});
+
+it("rejects a Meet room in public media fields and filters older records", () => {
+  const saved = occurrence({
+    id: "sunday-worship:2026-12-13", seriesId: "sunday-worship",
+    startsAt: "2026-12-13T16:30:00.000Z", endsAt: "2026-12-13T18:30:00.000Z",
+    replayUrl: MEET_URL, bannerUrl: MEET_URL,
+  });
+  expect(() => parseGatheringPutCommand({
+    operation: "upsert-occurrence", expectedRevision: 0, occurrence: saved,
+  })).toThrow(/Google Meet link field/);
+  const stored = store({ occurrences: [saved] });
+  expect(JSON.stringify(serializePublicGatherings(stored, new Date(UPDATED_AT)))).not.toContain("meet.google.com");
+  saved.status = "completed";
+  expect(serializePublicGatherings(stored).recent).toEqual([]);
 });

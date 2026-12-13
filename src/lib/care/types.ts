@@ -1,4 +1,4 @@
-export type CareKind = "prayer" | "visitor";
+export type CareKind = "prayer" | "visitor" | "note";
 export type CareVisibility = "private" | "public";
 export type CareModerationStatus = "pending" | "approved" | "rejected";
 export type CareStatus = "new" | "contacted" | "ongoing" | "answered" | "closed";
@@ -21,7 +21,7 @@ export interface CareRecord {
   assignee?: string;
   followUpAt?: string;
   privateNotes?: string;
-  source: "prayer-form" | "welcome-form" | "admin" | "legacy-prayer";
+  source: PublicCareSubmission["source"] | "admin" | "legacy-prayer";
   prayerCount: number;
   createdAt: string;
   updatedAt: string;
@@ -54,7 +54,7 @@ export interface PublicCareSubmission {
   email?: string;
   phone?: string;
   preferredContact?: "email" | "phone";
-  source: "prayer-form" | "welcome-form";
+  source: "prayer-form" | "welcome-form" | "note-form";
 }
 
 export type CareAdminUpdates = Partial<

@@ -89,7 +89,7 @@ describe("gathering public components", () => {
 
     expect(screen.getByRole("heading", { name: "Wisdom for the Week" })).toBeVisible();
     expect(screen.getByText("Wednesday Word")).toBeVisible();
-    expect(screen.getByRole("link", { name: /remind me about wednesday/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /ministry reminders/i })).toHaveAttribute(
       "href",
       "/watch#reminded",
     );
@@ -134,7 +134,7 @@ describe("gathering public components", () => {
     render(<GatheringExperience mode="watch" />);
 
     expect(await screen.findByText("Wisdom for the Week")).toBeVisible();
-    expect(screen.getByText("No message recordings have been published yet.")).toBeVisible();
+    expect(await screen.findByText("No message recordings have been published yet.")).toBeVisible();
     expect(fetch).toHaveBeenCalledWith(
       "/api/gatherings",
       expect.objectContaining({ cache: "no-store" }),
