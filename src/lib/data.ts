@@ -346,13 +346,8 @@ export async function deleteInsight(id: string): Promise<boolean> {
 // ─── Testimony functions ───────────────────────────────────────────────────────
 
 export async function getTestimonies(): Promise<Testimony[]> {
-  try {
-    const data = await kv.get<Testimony[]>("testimonies");
-    return data || [];
-  } catch (error) {
-    console.error("KV error:", error);
-    return [];
-  }
+  // A failed read must not become an empty wall or overwrite existing submissions.
+  return (await kv.get<Testimony[]>("testimonies")) ?? [];
 }
 
 export async function addTestimony(
@@ -369,11 +364,7 @@ export async function addTestimony(
 
   testimonies.unshift(newTestimony);
 
-  try {
-    await kv.set("testimonies", testimonies);
-  } catch (error) {
-    console.error("KV error:", error);
-  }
+  await kv.set("testimonies", testimonies);
 
   return newTestimony;
 }
@@ -429,11 +420,7 @@ export async function incrementBlessedCount(
 
   testimonies[index].blessedCount += 1;
 
-  try {
-    await kv.set("testimonies", testimonies);
-  } catch (error) {
-    console.error("KV error:", error);
-  }
+  await kv.set("testimonies", testimonies);
 
   return testimonies[index];
 }

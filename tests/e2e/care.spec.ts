@@ -67,14 +67,18 @@ test("care: private prayer submission requests review without appearing publicly
   });
   await page.route("**/api/testimonies", (route) => route.fulfill({ contentType: "application/json", json: { testimonies: [] } }));
   await page.goto("/community");
-  await page.getByRole("button", { name: /submit request/i }).first().click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Prayer Request").fill("Please keep this private.");
-  await dialog.getByRole("radio", { name: /pastor only/i }).check();
-  await dialog.getByRole("button", { name: /^submit$/i }).click();
+  await page.getByLabel("How can we pray for you?").fill("Please keep this private.");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("radio", { name: /pastor only/i })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /pastor mike may email me/i })).not.toBeChecked();
+  await page.getByRole("button", { name: "Send prayer request" }).click();
 
-  await expect(page.getByText("Prayer Received")).toBeVisible();
-  expect(submitted).toMatchObject({ request: "Please keep this private.", sharePublic: false });
+  await expect(page.getByRole("heading", { name: "Prayer received" })).toBeVisible();
+  expect(submitted).toMatchObject({
+    request: "Please keep this private.", sharePublic: false, contactPermission: false,
+    name: "Anonymous", isAnonymous: true,
+  });
+  expect(submitted).not.toHaveProperty("email");
   await expect(page.getByText("Please keep this private.")).toHaveCount(0);
 });
 

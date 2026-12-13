@@ -1,0 +1,204 @@
+.scene {
+  --art: url("/images/wednesday.webp");
+  --gap: clamp(18px, 3svh, 36px);
+  min-height: 100svh;
+  padding-block: clamp(110px, 14svh, 170px) clamp(24px, 6svh, 90px);
+  display: grid;
+  align-items: center;
+  text-align: center;
+  color: #fffaf0;
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: #041923;
+}
+/* Keep the painted cross clear of the writing area on wide screens. */
+.scene::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: max(112%, 68% + 585px);
+  background: linear-gradient(#041724b3, #081d305c 40%, #041923eb), var(--art) 74% center / cover;
+}
+.scene[data-tab="testimonies"] {
+  --art: url("/images/sunday.webp");
+}
+.scene[data-tab="testimonies"]::before {
+  background-image: linear-gradient(#041724bc, #081d3059 45%, #041923ee), var(--art);
+}
+@media (max-width: 950px) {
+  .scene::before { width: 100%; background-position: 54% center; }
+}
+.column { width: min(90%, 724px); min-width: 0; margin: auto; }
+.ornament { display: flex; align-items: center; justify-content: center; gap: 16px; color: var(--light); }
+.ornament svg { width: 28px; height: 28px; stroke-width: 1.5; }
+.ornament::before, .ornament::after { content: ""; width: 54px; height: 1px; background: currentColor; opacity: .65; }
+.scene h1 {
+  margin: var(--gap) auto calc(var(--gap) * .65);
+  font: 400 clamp(2.9rem, min(12vw, 12svh), 7.25rem)/1 var(--font-display);
+  letter-spacing: -.05em;
+  text-shadow: 0 4px 26px #00111c4f;
+}
+.scene button { cursor: pointer; }
+.scene button:disabled { cursor: default; }
+.scene button:focus-visible { outline: 3px solid var(--light); outline-offset: 3px; }
+.tabs {
+  display: inline-flex;
+  padding: 4px;
+  max-width: 100%;
+  margin-bottom: var(--gap);
+  border-radius: 99px;
+  border: 1px solid #ffffff55;
+  background: #061d2cab;
+}
+.tabs button {
+  padding: 0 clamp(15px, 2.3vw, 27px);
+  min-height: 46px;
+  border-radius: inherit;
+  font-weight: 600;
+  transition: background .2s, color .2s;
+}
+.tabs button:hover { color: var(--light); }
+.tabs [aria-pressed="true"], .tabs [aria-pressed="true"]:hover { background: #fffefa; color: var(--text); }
+.paper {
+  background: #fffefa;
+  box-shadow: 0 16px 60px #00172338;
+  color: var(--text);
+  padding: clamp(22px, 3vw, 32px) clamp(18px, 3vw, 32px) 20px;
+  border-radius: 22px;
+  text-align: left;
+  outline: none;
+}
+.paper:has(textarea:focus) { outline: 2px solid var(--light); outline-offset: 4px; }
+.paper button:focus-visible { outline-color: var(--primary); }
+.prompt {
+  display: block;
+  font: 500 clamp(1.5rem, 3vw, 2.05rem)/1.15 var(--font-display);
+  letter-spacing: -.03em;
+}
+.paper textarea {
+  display: block;
+  width: 100%;
+  height: clamp(80px, 11svh, 146px);
+  margin-top: 12px;
+  font: 400 clamp(1rem, 1.4vw, 1.125rem)/1.55 var(--font-body);
+  resize: vertical;
+  outline: none;
+}
+.paper textarea::placeholder { color: #607375; }
+.counter { font-size: .82rem; text-align: right; color: var(--muted-ink); }
+.actions {
+  margin-top: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.actions svg, .link svg { flex: none; width: 18px; height: 18px; }
+.audience, .back, .link, .paging, .paging button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: 9px;
+}
+.audience { color: var(--muted-ink); font-size: .95rem; }
+.audience svg { width: 16px; }
+.actions :global(.tide-button):disabled { background: #507e7f; color: white; transform: none; }
+.link { margin-top: calc(var(--gap) * .65); font-weight: 600; gap: 12px; }
+.link:hover { color: var(--light); }
+.back { color: var(--primary); font-weight: 650; }
+.back:hover:not(:disabled), .link:hover { text-decoration: underline; text-underline-offset: 5px; }
+.review { accent-color: var(--primary); }
+.review fieldset { min-width: 0; }
+.choices, .choices label, .permission { display: flex; align-items: center; }
+.choices { flex-wrap: wrap; gap: 0 24px; margin-top: 8px; }
+.choices label, .permission { gap: 9px; min-height: 44px; cursor: pointer; }
+.review input:is([type=checkbox], [type=radio]) { flex: none; width: 18px; height: 18px; }
+.note, .notice, .error { color: var(--muted-ink); font-size: .92rem; line-height: 1.45; margin-block: 8px; }
+.notice { font-size: .82rem; }
+.error { color: #9a3020; }
+.field { display: block; font-size: .9rem; font-weight: 600; margin-block: 12px 4px; }
+.field input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 12px;
+  font: 400 1rem/1.5 var(--font-body);
+  min-height: 44px;
+  border: 1px solid #90aba9;
+  border-radius: 10px;
+  background: white;
+}
+.empty, .thanks { text-align: center; padding-block: 18px; }
+.empty p, .thanks p { max-width: 48ch; margin: .75rem auto 0; color: var(--muted-ink); text-wrap: balance; }
+.thanks blockquote, .post { font: 400 clamp(1.25rem, 2vw, 1.55rem)/1.4 var(--font-display); }
+.thanks blockquote { border-top: 1px solid var(--edge); padding-top: 20px; margin: 20px auto 10px; text-wrap: balance; }
+.thanks cite { color: var(--primary); font-style: normal; font-weight: 600; }
+.byline { display: flex; align-items: baseline; gap: 8px 18px; flex-wrap: wrap; }
+.byline h2 { font-weight: 650; color: var(--primary); }
+.byline time, .paging { font-size: .88rem; color: var(--muted-ink); }
+.post { margin-top: 14px; max-height: 27svh; overflow: auto; white-space: pre-wrap; padding-right: 6px; }
+.paging { gap: 4px; font-variant-numeric: tabular-nums; }
+.paging button { width: 44px; border-radius: 50%; color: var(--primary); }
+.paging button:hover:not(:disabled) { background: var(--mist); }
+.paging button:disabled { opacity: .4; }
+
+@media (max-width: 639px) {
+  .scene { padding-block: 88px 24px; }
+  .scene h1 { font-size: clamp(2.85rem, 13vw, 4.8rem); }
+  .tabs button { font-size: .9rem; padding-inline: 14px; min-height: 44px; }
+  .paper { border-radius: 18px; padding: 22px 18px 14px; }
+  .paper textarea { height: clamp(90px, 14svh, 140px); }
+  .actions { gap: 2px 6px; font-size: .91rem; padding-top: 12px; }
+  .actions :global(.tide-button) { padding-inline: 16px; min-height: 46px; }
+  .audience { font-size: .82rem; gap: 6px; flex: 1; justify-content: start; line-height: 1.25; }
+  .choices, .permission { font-size: .92rem; }
+  .note { font-size: .875rem; }
+  .paging { margin-left: auto; }
+}
+.scene:has([data-step="review"]) {
+  padding-bottom: 14px;
+}
+.scene:has([data-step="review"]) :is(.ornament, .tabs) { display: none; }
+.scene:has([data-step="review"]) h1 { font-size: clamp(2.6rem, 8svh, 5rem); margin-top: 0; }
+@media (max-height: 880px), (max-width: 767px) {
+  .scene:has([data-step="review"]) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* Make room for longer passages without moving the reader controls below the fold. */
+@media (max-height: 820px) {
+  .scene:has(:is([data-step="read"], [data-step="received"])) {
+    --gap: 14px;
+    padding-bottom: 12px;
+  }
+  .scene:has(:is([data-step="read"], [data-step="received"])) .ornament { display: none; }
+  .scene:has(:is([data-step="read"], [data-step="received"])) h1 { font-size: clamp(2.45rem, 8svh, 4.25rem); }
+}
+@media (max-height: 680px) {
+  .scene { --gap: 12px; padding-bottom: 12px; }
+  .ornament { display: none; }
+  .scene:has(:is([data-step="read"], [data-step="received"])) h1 { margin-top: 0; }
+  .post { max-height: 20svh; }
+  .thanks { padding-block: 0; }
+  .thanks blockquote { font-size: 1.12rem; margin-top: 10px; padding-top: 10px; }
+  .paper { padding: 16px; }
+  .review .prompt { font-size: 1.4rem; }
+  .choices { margin-top: 2px; }
+  .choices label, .permission { min-height: 36px; }
+  .note, .notice, .field { margin-block: 4px; }
+  .actions { margin-top: 8px; padding-top: 8px; }
+}
+@media (max-width: 360px) {
+  .actions :global(.tide-button) { padding-inline: 12px; font-size: .875rem; }
+  .actions .back { gap: 5px; }
+  .review .notice { font-size: .78rem; line-height: 1.3; }
+  .review .note { font-size: .83rem; line-height: 1.3; }
+  .review .field { font-size: .85rem; }
+  .review .permission + .field { margin-top: 0; }
+  .paging { gap: 0; }
+  .tabs button { padding-inline: 10px; }
+}
