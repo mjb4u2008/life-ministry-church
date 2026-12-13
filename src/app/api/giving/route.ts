@@ -26,7 +26,7 @@ function pinnedStripeSettings(): StripeGivingSettings | null {
   const paymentLink = process.env.CAR_SHIP_GLOBAL_STRIPE_PAYMENT_LINK;
   if (paymentLink === undefined) return null;
   // Reject test_ links, optional parameters, credentials, and URL lookalikes.
-  if (!/^https:\/\/buy\.stripe\.com\/[a-zA-Z0-9]{16,128}$/.test(paymentLink)) {
+  if (!/^https:\/\/(?:buy|donate)\.stripe\.com\/[a-zA-Z0-9]{16,128}$/.test(paymentLink)) {
     return { provider: "stripe", configured: false };
   }
   return { provider: "stripe", configured: true, paymentLink };

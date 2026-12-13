@@ -21,10 +21,11 @@ describe("Stripe giving", () => {
     vi.restoreAllMocks();
   });
 
-  it("returns the pinned checkout even if storage is unavailable and ignores URL overrides", async () => {
+  it.each([LINK, LINK.replace("buy.", "donate.")])("returns only the pinned Stripe checkout at %s", async paymentLink => {
+    vi.stubEnv(ENV, paymentLink);
     const response = await GET(new NextRequest(API + "?paymentLink=https://example.com"));
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ provider: "stripe", configured: true, paymentLink: LINK });
+    expect(await response.json()).toEqual({ provider: "stripe", configured: true, paymentLink });
     expect(GivingRepository.prototype.get).not.toHaveBeenCalled();
   });
 
@@ -42,6 +43,9 @@ describe("Stripe giving", () => {
 
   it("hides invalid links without exposing secrets or falling back to another recipient", async () => {
     for (const bad of ["", "sk_live_fake", "https://buy.stripe.com/test_12345678901234567890",
+      "https://donate.stripe.com/test_12345678901234567890",
+      LINK.replace("buy.", "donate.stripe.com.evil."), LINK.replace("buy.", "donate-"),
+      LINK.replace("buy.", "donate.").concat("?redirect=example"),
       LINK.replace("https:", "http:"), LINK.replace(".com/", ".com.example/"),
       LINK.replace(".com/", ".com:443/"), LINK.replace(".com/", ".com@other.example/"),
       LINK + "?redirect=example", LINK + "#success", LINK + "\n", LINK + "/extra"]) {

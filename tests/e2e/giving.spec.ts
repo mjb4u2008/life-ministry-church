@@ -61,14 +61,14 @@ test("giving: admin validates and saves the Zeffy campaign link", async ({ page 
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 });
 
-const STRIPE = "https://buy.stripe.com/fixtureOnly1234567890";
+const STRIPE = "https://donate.stripe.com/fixtureOnly1234567890";
 
 test("giving: the Stripe handoff discloses the merchant and ignores forged checkout results", async ({ page }, testInfo) => {
   if (testInfo.project.name === "mobile-chrome") await page.setViewportSize({ width: 320, height: 700 });
   await page.route("**/api/giving", (route) => route.fulfill({
     json: { configured: true, provider: "stripe", paymentLink: STRIPE },
   }));
-  await page.route("https://buy.stripe.com/**", (route) => route.fulfill({ contentType: "text/plain", body: "Mock checkout" }));
+  await page.route(STRIPE, (route) => route.fulfill({ contentType: "text/plain", body: "Mock checkout" }));
   await page.goto("/give?success=true&paymentLink=https://example.com");
   await expect(page.getByText("Car Ship Global", { exact: true })).toBeVisible();
   await expect(page.getByText(/payment was successful/i)).toHaveCount(0);
