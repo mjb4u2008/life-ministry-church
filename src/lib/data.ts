@@ -284,51 +284,63 @@ export async function incrementPrayerCount(id: string): Promise<Prayer | null> {
 // ─── Insight functions ─────────────────────────────────────────────────────────
 
 export async function getInsights(): Promise<Insight[]> {
-  try {
-    const data = await kv.get<Insight[]>("insights");
-    return data || [];
-  } catch (error) {
-    console.error("KV error:", error);
-    return [];
-  }
+  const stored = await kv.get<Insight[]>("insights");
+  if (stored === null) return [];
+  if (!Array.isArray(stored) || !stored.every((item) =>
+    item && typeof item.id === "string" && typeof item.topic === "string" &&
+    typeof item.scripture === "string" && typeof item.timestamp === "string"
+  )) throw new Error("Invalid insights data");
+  return stored;
+}
+
+// Keep the legacy JSON array readable by previous deployments. Read, validate
+// and update in one Redis operation so simultaneous changes cannot overwrite one another.
+async function updateInsights(operation: "add" | "delete", value: string) {
+  const result = await kv.eval(`
+    local raw = redis.call("GET", KEYS[1]) or "[]"
+    if not string.match(raw, "^%s*%[") then return -1 end
+    local items = cjson.decode(raw)
+    local adding = ARGV[1] == "add"
+    local incoming = adding and cjson.decode(ARGV[2])
+    local index
+    for i, item in ipairs(items) do
+      if type(item) ~= "table" or type(item.id) ~= "string"
+        or type(item.topic) ~= "string" or type(item.scripture) ~= "string"
+        or type(item.timestamp) ~= "string" then return -1 end
+      if adding and item.id == incoming.id then return 1 end
+      if not adding and item.id == ARGV[2] then index = i end
+    end
+    if adding then
+      table.insert(items, 1, incoming)
+    elseif index then
+      table.remove(items, index)
+    else
+      return 0
+    end
+    -- cjson otherwise turns an empty Lua table into an object.
+    redis.call("SET", KEYS[1], #items == 0 and "[]" or cjson.encode(items))
+    return 1
+  `, ["insights"], [operation, value]);
+  if (operation === "delete" && result === 0) return false;
+  if (result !== 1) throw new Error("Insight update failed");
+  return true;
 }
 
 export async function addInsight(
   insight: Omit<Insight, "id" | "timestamp">
 ): Promise<Insight> {
-  const insights = await getInsights();
   const newInsight: Insight = {
-    ...insight,
-    id: Date.now().toString(),
+    topic: insight.topic,
+    scripture: insight.scripture,
+    id: crypto.randomUUID(),
     timestamp: new Date().toISOString(),
   };
-
-  insights.unshift(newInsight);
-
-  try {
-    await kv.set("insights", insights);
-  } catch (error) {
-    console.error("KV error:", error);
-  }
-
+  await updateInsights("add", JSON.stringify(newInsight));
   return newInsight;
 }
 
 export async function deleteInsight(id: string): Promise<boolean> {
-  const insights = await getInsights();
-  const filteredInsights = insights.filter((i) => i.id !== id);
-
-  if (filteredInsights.length === insights.length) {
-    return false;
-  }
-
-  try {
-    await kv.set("insights", filteredInsights);
-  } catch (error) {
-    console.error("KV error:", error);
-  }
-
-  return true;
+  return updateInsights("delete", id);
 }
 
 // ─── Testimony functions ───────────────────────────────────────────────────────

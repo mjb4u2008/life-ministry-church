@@ -89,7 +89,7 @@ const tabs = [
   { id: "past-lessons", label: "Messages & media" },
   { id: "flyer", label: "Flyer Generator" },
   { id: "testimonies", label: "Testimonies" },
-  { id: "insights", label: "Insights" },
+  { id: "insights", label: "Ask the Word topics" },
   { id: "messaging", label: "Messaging" },
 ] as const;
 
@@ -263,10 +263,6 @@ export default function AdminPage() {
   const [isDeletingTestimony, setIsDeletingTestimony] = useState<string | null>(null);
   const [isApprovingTestimony, setIsApprovingTestimony] = useState<string | null>(null);
 
-  // ─── Insights State ────────────────────────────────────────────────────────
-  const [insights, setInsights] = useState<Insight[]>([]);
-  const [isDeletingInsight, setIsDeletingInsight] = useState<string | null>(null);
-
   // ─── Testimony Edit Dialog ─────────────────────────────────────────────────
   const [editingTestimony, setEditingTestimony] = useState<Testimony | null>(null);
   const [editTestimonyName, setEditTestimonyName] = useState("");
@@ -427,15 +423,12 @@ export default function AdminPage() {
   const loadAllData = useCallback(
     async (t: string) => {
       try {
-        const [testimoniesRes, scriptureRes, insightsRes, subscribersRes, blastLogsRes] =
+        const [testimoniesRes, scriptureRes, subscribersRes, blastLogsRes] =
           await Promise.all([
             fetch("/api/testimonies", {
               headers: { Authorization: `Bearer ${t}` },
             }),
             fetch("/api/daily-scripture"),
-            fetch("/api/insights", {
-              headers: { Authorization: `Bearer ${t}` },
-            }),
             fetch("/api/subscribers", {
               headers: { Authorization: `Bearer ${t}` },
             }),
@@ -452,11 +445,6 @@ export default function AdminPage() {
         if (scriptureRes.ok) {
           const s = await scriptureRes.json();
           setDailyScripture(s);
-        }
-
-        if (insightsRes.ok) {
-          const i = await insightsRes.json();
-          setInsights(i.insights || []);
         }
 
         if (subscribersRes.ok) {
@@ -720,31 +708,6 @@ export default function AdminPage() {
       showToast("Connection error.", "error");
     }
     setIsDeletingTestimony(null);
-  };
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // TAB 8: INSIGHTS — DELETE
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  const handleDeleteInsight = async (id: string) => {
-    if (!token) return;
-    setIsDeletingInsight(id);
-    try {
-      const res = await fetch(`/api/insights?id=${id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (res.ok) {
-        setInsights((prev) => prev.filter((i) => i.id !== id));
-        showToast("Insight removed.", "success");
-      } else {
-        showToast("Failed to delete insight.", "error");
-      }
-    } catch {
-      showToast("Connection error.", "error");
-    }
-    setIsDeletingInsight(null);
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1664,68 +1627,9 @@ export default function AdminPage() {
                 TAB 8: INSIGHTS
                 ═════════════════════════════════════════════════════════════════ */}
             <TabsContent value="insights">
-              <div className="space-y-6 animate-fade-in">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h2 className="text-xl font-display font-semibold text-[#102c34] mb-1">
-                      Ask The Word Insights
-                    </h2>
-                    <p className="text-sm font-body text-[#455e60]">
-                      {insights.length} shared topic
-                      {insights.length !== 1 ? "s" : ""} from the community.
-                    </p>
-                  </div>
-                </div>
-
-                {insights.length > 0 ? (
-                  <div className="space-y-3">
-                    {insights.map((insight) => (
-                      <Card key={insight.id} className="shadow-sm border-0">
-                        <CardContent className="py-4">
-                          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
-                            <div className="flex-1 min-w-0">
-                              <p className="font-semibold font-body text-[#102c34] text-sm">
-                                {insight.topic}
-                              </p>
-                              <div className="flex flex-wrap items-center gap-3 mt-3">
-                                <span className="text-xs font-body text-[#455e60]">
-                                  {formatTimestamp(insight.timestamp)}
-                                </span>
-                                {insight.scripture && (
-                                  <Badge variant="secondary" className="font-body text-xs">
-                                    {insight.scripture}
-                                  </Badge>
-                                )}
-                              </div>
-                            </div>
-                            <Button
-                              variant="destructive"
-                              size="icon"
-                              onClick={() => handleDeleteInsight(insight.id)}
-                              disabled={isDeletingInsight === insight.id}
-                              title="Delete insight"
-                            >
-                              {isDeletingInsight === insight.id ? (
-                                <Spinner />
-                              ) : (
-                                <TrashIcon />
-                              )}
-                            </Button>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-                ) : (
-                  <Card className="shadow-sm border-0">
-                    <CardContent className="text-center py-12">
-                      <p className="text-[#455e60] text-sm font-body">
-                        No insights yet. When visitors share their topics from Ask The Word, they&apos;ll appear here.
-                      </p>
-                    </CardContent>
-                  </Card>
-                )}
-              </div>
+              {activeTab === "insights" && token && (
+                <InsightInbox key={token} token={token} showToast={showToast} />
+              )}
             </TabsContent>
 
             {/* ═════════════════════════════════════════════════════════════════
@@ -2224,6 +2128,131 @@ export default function AdminPage() {
 
         </div>
       </Tabs>
+    </div>
+  );
+}
+
+function InsightInbox({ token, showToast }: {
+  token: string;
+  showToast: (message: string, type: "success" | "error") => void;
+}) {
+  const [insights, setInsights] = useState<Insight[] | null>(null);
+  const [isDeletingInsight, setIsDeletingInsight] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const response = await fetch("/api/insights", {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+          signal,
+        });
+        if (!response.ok) throw new Error("Topics unavailable");
+        const data = await response.json();
+        if (!Array.isArray(data.insights)) throw new Error("Invalid topics");
+        if (!signal.aborted) setInsights(data.insights);
+      } catch {
+        if (!signal.aborted) setFailed(true);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [token, attempt]);
+
+  const handleDeleteInsight = async (id: string) => {
+    setIsDeletingInsight(id);
+    try {
+      const res = await fetch(`/api/insights?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (res.ok) {
+        setInsights((prev) => prev && prev.filter((i) => i.id !== id));
+        showToast("Topic removed.", "success");
+      } else {
+        showToast("Failed to delete topic.", "error");
+      }
+    } catch {
+      showToast("Connection error.", "error");
+    }
+    setIsDeletingInsight(null);
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <h2 className="text-xl font-display font-semibold text-[#102c34] mb-1">
+        Ask the Word topics
+      </h2>
+      {failed ? (
+        <div role="alert" className="space-y-3">
+          <p>We couldn’t load shared topics.</p>
+          <Button variant="outline" onClick={() => {
+            setFailed(false);
+            setAttempt((value) => value + 1);
+          }}>Try again</Button>
+        </div>
+      ) : !insights ? (
+        <p role="status">Loading shared topics…</p>
+      ) : (
+        <>
+          <p className="text-sm font-body text-[#455e60]">
+            {insights.length} shared topic{insights.length !== 1 ? "s" : ""} from the community.
+          </p>
+          {insights.length > 0 ? (
+            <div className="space-y-3">
+              {insights.map((insight) => (
+                <Card key={insight.id} className="shadow-sm border-0">
+                  <CardContent className="py-4">
+                    <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
+                      <div className="min-w-0 w-full flex-1 [overflow-wrap:anywhere]">
+                        <p className="whitespace-pre-wrap font-semibold font-body text-[#102c34] text-sm">
+                          {insight.topic}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-3 mt-3">
+                          <span className="text-xs font-body text-[#455e60]">
+                            {formatTimestamp(insight.timestamp)}
+                          </span>
+                          {insight.scripture && (
+                            <Badge variant="secondary" className="max-w-full font-body text-xs">
+                              {insight.scripture}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                      <Button
+                        variant="destructive"
+                        size="icon"
+                        onClick={() => handleDeleteInsight(insight.id)}
+                        disabled={isDeletingInsight !== null}
+                        aria-label="Delete topic"
+                      >
+                        {isDeletingInsight === insight.id ? (
+                          <Spinner />
+                        ) : (
+                          <TrashIcon />
+                        )}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <Card className="shadow-sm border-0">
+              <CardContent className="text-center py-12">
+                <p className="text-[#455e60] text-sm font-body">
+                  No shared topics yet. Topics visitors choose to share will appear here.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </>
+      )}
     </div>
   );
 }

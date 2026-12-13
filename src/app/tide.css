@@ -48,7 +48,11 @@ body { overflow-wrap: anywhere; }
 .ministry-mark { display: flex; align-items: center; gap: .75rem; font: 600 clamp(1.35rem,1.9vw,1.8rem)/1 var(--font-display); letter-spacing: -.045em; white-space: nowrap; }
 .ministry-mark svg { width: 1.65em; margin-bottom: .18em; }
 .head-row nav { gap: clamp(1.35rem,2.5vw,3rem); font-weight: 550; }
-.head-row nav a { padding-block: .6rem; }
+.head-row nav a { padding-block: .6rem; white-space: nowrap; }
+@media (min-width: 1024px) and (max-width: 1200px) {
+  .head-row nav { gap: 1.1rem; font-size: .94rem; }
+}
+#mobile-navigation [aria-current] { color: var(--light); }
 .head-row nav a:hover, .head-row nav a[aria-current] { color: var(--light); }
 #mobile-navigation { max-height: calc(100dvh - 76px); overflow: auto; padding-bottom: 24px; }
 #mobile-navigation > * { width: 100%; text-align: left; min-height: 50px; border-top: 1px solid #ffffff30; }

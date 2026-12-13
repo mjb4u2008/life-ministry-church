@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   BookOpen,
+  BookOpenText,
   CalendarDays,
   Check,
   Copy,
@@ -28,6 +29,7 @@ const groups = [
     { href: "/admin/legacy?tab=flyer", label: "Flyer generator", icon: ImageIcon },
   ] },
   { title: "People", links: [
+    { href: "/admin/legacy?tab=insights", label: "Ask the Word topics", icon: BookOpenText },
     { href: "/admin/care", label: "Pastoral care inbox", icon: HeartHandshake },
     { href: "/admin/legacy?tab=messaging", label: "Messaging", icon: MessageSquareText },
   ] },

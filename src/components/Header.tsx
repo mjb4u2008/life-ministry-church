@@ -9,14 +9,14 @@ import { usePublicEvents } from "./PublicEvents";
 
 const mainLinks = [
   ["/", "Home"], ["/welcome", "I’m New"], ["/watch", "Watch"],
-  ["/community", "Prayer & Care"],
+  ["/ask", "Ask the Word"], ["/community", "Prayer & Care"],
 ];
 
 export function Header() {
   const path = usePathname();
   const { events } = usePublicEvents();
   const links = events.length ? [...mainLinks, ["/events", "Events"]] : mainLinks;
-  const menu = [...links, ["/give", "Give"], ["/ask", "Ask the Word"], ["/testimonies", "Testimonies"]];
+  const menu = [...links, ["/give", "Give"], ["/testimonies", "Testimonies"]];
   const admin = path.startsWith("/admin");
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -85,7 +85,7 @@ export function Header() {
       </div>
       {open && !admin && (
         <nav id="mobile-navigation" className="tide-wrap lg:hidden" aria-label="Mobile navigation">
-          {menu.map(([href, label]) => <Link key={href} href={href} onClick={close}>{label}</Link>)}
+          {menu.map(([href, label]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined} onClick={close}>{label}</Link>)}
         </nav>
       )}
     </header>

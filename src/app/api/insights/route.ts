@@ -2,68 +2,32 @@ import { NextRequest, NextResponse } from "next/server";
 import { getInsights, deleteInsight } from "@/lib/data";
 import { verifyToken } from "@/lib/auth";
 
-// GET all insights (requires auth)
+function authorized(request: NextRequest) {
+  const header = request.headers.get("authorization");
+  return header?.startsWith("Bearer ") && verifyToken(header.slice(7));
+}
+
+function json(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
 export async function GET(request: NextRequest) {
+  if (!authorized(request)) return json({ error: "Unauthorized" }, 401);
   try {
-    const authHeader = request.headers.get("authorization");
-    const token = authHeader?.replace("Bearer ", "");
-
-    if (!token || !verifyToken(token)) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    const insights = await getInsights();
-    return NextResponse.json({ insights });
-  } catch (error) {
-    console.error("Error fetching insights:", error);
-    return NextResponse.json(
-      { error: "Failed to fetch insights" },
-      { status: 500 }
-    );
+    return json({ insights: await getInsights() });
+  } catch {
+    return json({ error: "Failed to fetch insights" }, 503);
   }
 }
 
-// DELETE insight (requires auth)
 export async function DELETE(request: NextRequest) {
+  if (!authorized(request)) return json({ error: "Unauthorized" }, 401);
+  const id = request.nextUrl.searchParams.get("id");
+  if (!id) return json({ error: "Insight ID is required" }, 400);
   try {
-    const authHeader = request.headers.get("authorization");
-    const token = authHeader?.replace("Bearer ", "");
-
-    if (!token || !verifyToken(token)) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get("id");
-
-    if (!id) {
-      return NextResponse.json(
-        { error: "Insight ID is required" },
-        { status: 400 }
-      );
-    }
-
-    const deleted = await deleteInsight(id);
-
-    if (!deleted) {
-      return NextResponse.json(
-        { error: "Insight not found" },
-        { status: 404 }
-      );
-    }
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Error deleting insight:", error);
-    return NextResponse.json(
-      { error: "Failed to delete insight" },
-      { status: 500 }
-    );
+    if (!await deleteInsight(id)) return json({ error: "Insight not found" }, 404);
+    return json({ success: true });
+  } catch {
+    return json({ error: "Failed to delete insight" }, 503);
   }
 }
